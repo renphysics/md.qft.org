@@ -1,4 +1,14 @@
-/** End-to-end checks that the text beside an inline formula stays on the formula's line, wherever rendered Markdown is shown. */
+/**
+ * End-to-end checks that the text beside an inline formula stays on the formula's line, wherever rendered Markdown is shown.
+ *
+ * What depends on the browser's fonts and line breaking: the sweeps (whether a
+ * kept character starts or ends a line, whether anything sticks out, on how
+ * many lines a long formula sits) and the overflow step. They are measured in
+ * Chromium, at widths at which every box fits on a line with the mark after
+ * it (all boxes here are short). What does not: the markup (where the spans
+ * are and which do not wrap, compared between the views), the text outside
+ * the formulas, and the search step, which asks only whether a phrase is found.
+ */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -8,34 +18,48 @@ import { until } from './harness.mjs';
 
 export const title = 'Text beside inline formulas';
 
-// [name, text before, formula, text after, whether the text after is kept]
-// The text before is kept when it ends in a bracket or a digit.
+// [name, text before, formula, text after, what happens to the text after]
+// 'held': the last box does not wrap, and Chromium does not break before such
+// a character after it (Unicode forbids it). 'loose': the last box does not
+// wrap either, which holds the text in Firefox, but Chromium may still break
+// before a hyphen, a letter, a digit, % or °, as it did before (see
+// math-glue.ts). false: the text after is not kept. The text before is kept
+// when it ends in an opening mark or a digit.
 const CASES = [
-  ['first example', 'If a quantity $N(t)$ grows at a constant proportional rate ', 'r', ', then', true],
-  ['full stop', 'the solution is ', 'N(t)=N_0e^{rt}', '. Positive values give growth', true],
-  ['closing bracket', 'with a doubling time (written ', 'T', ') that satisfies the relation', true],
+  ['first example', 'If a quantity $N(t)$ grows at a constant proportional rate ', 'r', ', then', 'held'],
+  ['full stop', 'the solution is ', 'N(t)=N_0e^{rt}', '. Positive values give growth', 'held'],
+  ['closing bracket', 'with a doubling time (written ', 'T', ') that satisfies the relation', 'held'],
   ['opening bracket', 'the population is doubled every time (', 'T', ' hours) in this simple model', false],
-  ['both brackets', 'a quantity that we shall call here (', 'x^2', ') for brevity in the text', true],
-  ['both, two boxes', 'the famous and short relation (', 'E=mc^2', ') holds in every such frame', true],
-  ['-th', 'this is true for the first and the ', 'n', '-th term of the long series', true],
-  ['’s', 'we may now compare the first of ', 'f', '’s values with the second', true],
-  ['-decay', 'the nucleus then undergoes a ', '\\beta', '-decay within a few seconds', true],
+  ['both brackets', 'a quantity that we shall call here (', 'x^2', ') for brevity in the text', 'held'],
+  ['both, two boxes', 'the famous and short relation (', 'E=mc^2', ') holds in every such frame', 'held'],
+  ['-th', 'this is true for the first and the ', 'n', '-th term of the long series', 'loose'],
+  ['’s', 'we may now compare the first of ', 'f', '’s values with the second', 'held'],
+  ['-decay', 'the nucleus then undergoes a ', '\\beta', '-decay within a few seconds', 'loose'],
+  // A dollar sign right before a letter does not close a formula; \) does.
+  ['th', 'we then raise the whole sum to the ', '\\(n\\)', 'th power in this case', 'loose'],
+  ['°C', 'the water in the lake is then at ', '20', '°C at noon on most days', 'loose'],
+  ['%', 'the rate of growth is then about ', '5', '% of the total in each year', 'loose'],
   // A dollar sign right after a digit does not open a formula; \( does.
   ['digit before', 'one full turn is an angle of 2', '\\(\\pi\\)', ' radians in these units', false],
-  ['full-width comma', '其中我们把这个量记作', 'x', '，它是一个实数变量', true],
+  ['full-width comma', '其中我们把这个量记作', 'x', '，它是一个实数变量', 'held'],
+  ['full-width bracket', '其中我们把这个量记作（', 'x', '）是一个实数变量并且随时间变化', 'held'],
   ['Chinese text after', '其中我们把这个量记作', 'x', '是一个实数变量并且随时间变化的量就是这样', false],
-  ['long sum', 'we then obtain the long sum ', 'a+b+c+d+e+f+g+h+i+j=k+l+m+n+o+p+q', ', which is the result', true],
-  ['long, brackets', 'we then obtain the long sum (', 'a+b+c+d+e+f+g+h+i+j=k+l+m+n+o+p+q', '), which is the result', true],
-  ['fraction', 'the ratio of the two is then ', '\\frac{a}{b}', '; it does not depend on scale', true],
+  ['long sum', 'we then obtain the long sum ', 'a+b+c+d+e+f+g+h+i+j=k+l+m+n+o+p+q', ', which is the result', 'held'],
+  ['long, brackets', 'we then obtain the long sum (', 'a+b+c+d+e+f+g+h+i+j=k+l+m+n+o+p+q', '), which is the result', 'held'],
+  ['fraction', 'the ratio of the two is then ', '\\frac{a}{b}', '; it does not depend on scale', 'held'],
   // A formula with a line break of its own must keep wrapping: kept whole, it stuck out of a phone's screen.
-  ['line break in formula', 'we get the two lines (', 'a+b+c+d+e+f+g+h+i+j+k+l+m+n+o=p \\\\ q+r=s', '), so it works', true],
+  ['line break in formula', 'we get the two lines (', 'a+b+c+d+e+f+g+h+i+j+k+l+m+n+o=p \\\\ q+r=s', '), so it works', 'held'],
   // German closes a quotation with the mark that opens one in English.
-  ['German quotes', 'die Formel der Energie lautet „', 'E=mc^2', '“ und sie gilt in jedem System', true],
+  ['German quotes', 'die Formel der Energie lautet „', 'E=mc^2', '“ und sie gilt in jedem System', 'held'],
+  ['English quotes', 'and then he wrote the short word “', 'x', '” in his notes on the board', 'held'],
+  ['Danish quotes', 'og derfor skriver vi formlen »', 'x', '» i resten af denne tekst', 'held'],
+  ['no-break space', 'the length of the rod is then about ', '20', ' m in this simple model', 'held'],
+  ['slash', 'the ratio of the two values is then ', 'a', '/b in the units we use', 'held'],
 ];
 const SOURCE = `# Text beside formulas\n\n${CASES.map(([, before, tex, after]) => `${before}${tex.startsWith('\\(') ? tex : `$${tex}$`}${after}`).join('\n\n')}\n`;
 // The first case has a formula of its own, of one box, before the one that is measured.
-const MEASURED = CASES.map(([name, before, , after, keepAfter]) => ({
-  name, before: before.replace(/\$[^$]*\$/g, ''), after, keepBefore: /[([{\d„]$/.test(before), keepAfter, skipBoxes: /\$/.test(before) ? 1 : 0,
+const MEASURED = CASES.map(([name, before, , after, kept]) => ({
+  name, before: before.replace(/\$[^$]*\$/g, ''), after, keepBefore: /[([{\d„“»（]$/.test(before), keepAfter: kept === 'held', holdBox: Boolean(kept), skipBoxes: /\$/.test(before) ? 1 : 0,
 }));
 
 /**
@@ -49,7 +73,7 @@ function sweep({ paragraphs: selector, sizer, widths, cases, match }) {
   const paragraphs = [...document.querySelectorAll(selector)].filter((p) => p.querySelector('.katex') && (!match || p.textContent.includes(match)));
   if (paragraphs.length !== cases.length) return { error: `${paragraphs.length} paragraphs with formulas for ${cases.length} cases` };
   const sized = sizer ? [document.querySelector(sizer)] : paragraphs;
-  const found = { strandedAfter: [], strandedBefore: [], overflow: [], textChanged: [], lines: {} };
+  const found = { strandedAfter: [], strandedBefore: [], overflow: [], textChanged: [], markup: [], lines: {} };
   // The text outside the formulas is the text of the source: no kept character lost, doubled or moved.
   paragraphs.forEach((p, index) => {
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
@@ -57,6 +81,17 @@ function sweep({ paragraphs: selector, sizer, widths, cases, match }) {
     for (let node; (node = walker.nextNode());) if (!node.parentElement.closest('.katex')) outside += node.data;
     const expected = cases[index].before + cases[index].after;
     if (outside !== expected) found.textChanged.push(`${cases[index].name}: ${JSON.stringify(outside)} for ${JSON.stringify(expected)}`);
+    // Nothing stands in a kept span after its formula: Chromium's search does not find a phrase that starts there.
+    for (const keep of p.querySelectorAll('.math-keep')) {
+      const katex = [...keep.childNodes].findIndex((node) => node.nodeType === 1 && node.classList.contains('katex'));
+      if (katex < 0 || katex !== keep.childNodes.length - 1) found.markup.push(`${cases[index].name}: something after the formula in a kept span`);
+    }
+    // The text after the formula is ordinary text; when it is kept, the last box's own KaTeX span does not wrap.
+    const boxes = [...p.querySelectorAll('.katex-html > .katex-base')];
+    const holder = boxes[boxes.length - 1].closest('.katex');
+    if (cases[index].holdBox && getComputedStyle(holder).whiteSpace !== 'nowrap') found.markup.push(`${cases[index].name}: the last box wraps`);
+    const textAfter = [...p.childNodes].filter((node) => node.nodeType === 3 && node.data.startsWith(cases[index].after));
+    if (textAfter.length !== 1) found.markup.push(`${cases[index].name}: the text after the formula is not ordinary text of the paragraph`);
   });
   for (const width of widths) {
     for (const element of width === null ? [] : sized) {
@@ -107,6 +142,11 @@ function caseMarkup(selector) {
   return [...document.querySelectorAll(selector)].filter((p) => p.querySelector('.katex')).map((p) => p.innerHTML);
 }
 
+// The search phrases begin in the text right after a formula and go on in the text of the paragraph.
+const FIND_PHRASES = [', then', '-th term', '’s values', ') that'];
+const FIND_SOURCE = '# Find\n\nThe rate $r$, then it grows.\n\nThe $n$-th term of the series.\n\nWe compare $f$’s values here.\n\nA time (written $T$) that holds.\n';
+const OVERFLOW_SOURCE = '# Die $\\mathrm{CO_2}$-Konzentrationen\n\nDie $\\mathrm{CO_2}$-Konzentrationen\n\n| Stoff | Wert |\n|---|---|\n| $\\mathrm{CO_2}$-Konzentrationen | $\\frac{a+b}{c}$-abhängig |\n';
+
 const range = (from, to, step) => Array.from({ length: Math.floor((from - to) / step) + 1 }, (_, index) => from - index * step);
 
 function assertKept(found, label) {
@@ -115,6 +155,7 @@ function assertKept(found, label) {
   assert.deepEqual(found.strandedBefore, [], `${label}: kept text before a formula was left at the end of a line`);
   assert.deepEqual(found.overflow, [], `${label}: something sticks out of its paragraph`);
   assert.deepEqual(found.textChanged, [], `${label}: the text outside the formulas is not the text of the source`);
+  assert.deepEqual(found.markup, [], `${label}: the markup around the formulas`);
 }
 
 /** Download the workspace's standalone HTML and check that the math fonts it embeds reached the page in full. */
@@ -162,10 +203,11 @@ export default async function run(t) {
     // This is the width at which the comma used to start a line.
     const found = await page.evaluate(sweep, { paragraphs: '[data-preview] p', match: 'If a quantity', sizer: null, widths: [null], cases: [MEASURED[0]] });
     assertKept(found, 'first example');
-    assert.match(await sentence.locator('.math-keep').textContent(), /,$/, 'the comma is inside the kept span');
+    assert.equal(await sentence.locator('.math-keep').count(), 0, 'the comma is ordinary text, in no kept span');
+    assert.equal(await sentence.locator('.katex').last().evaluate((katex) => getComputedStyle(katex).whiteSpace), 'nowrap', 'the formula r does not wrap');
   });
 
-  await t.step('In the preview, across 401 widths, no kept character starts or ends a line, nothing sticks out, and a long formula still wraps', async () => {
+  await t.step('In the preview, across 401 widths, no held character starts a line or kept one ends a line, nothing sticks out, and a long formula still wraps', async () => {
     await page.locator('[data-file-input]').setInputFiles({ name: 'beside-formulas.md', mimeType: 'text/markdown', buffer: Buffer.from(SOURCE) });
     await until(async () => (await page.locator('[data-preview] h1').first().textContent().catch(() => '')) === 'Text beside formulas', 'the imported document');
     await page.evaluate(() => document.fonts.ready);
@@ -212,6 +254,55 @@ export default async function run(t) {
     assert.deepEqual(await exported.evaluate(caseMarkup, '.reveal .slides p'), preview);
     assertKept(await exported.evaluate(sweep, { paragraphs: '.reveal .slides p', sizer: null, widths: range(420, 240, 3), cases: MEASURED }), 'exported slides');
     await offline.close();
+  });
+
+  await t.step('In the preview, the browser\'s search finds a phrase that begins right after a formula', async () => {
+    // Chromium did not find these when the text after a formula was put into a span with the formula's last box.
+    const search = await t.newPage({ viewport: { width: 1280, height: 880 } });
+    await t.openWorkspace(search.page);
+    await search.page.locator('[data-file-input]').setInputFiles({ name: 'find.md', mimeType: 'text/markdown', buffer: Buffer.from(FIND_SOURCE) });
+    await until(async () => (await search.page.locator('[data-preview] h1').first().textContent().catch(() => '')) === 'Find', 'the imported document');
+    await search.page.locator('[data-view-mode="preview"]').click();
+    const results = await search.page.evaluate((phrases) => phrases.map((phrase) => {
+      getSelection().removeAllRanges();
+      const found = window.find(phrase, true, false, true);
+      const selected = getSelection().toString();
+      return { phrase, found, inPreview: Boolean(getSelection().anchorNode?.parentElement?.closest('[data-preview]')), selected };
+    }), FIND_PHRASES);
+    assert.deepEqual(results, FIND_PHRASES.map((phrase) => ({ phrase, found: true, inPreview: true, selected: phrase })));
+    await search.context.close();
+  });
+
+  await t.step('At a window 360 pixels wide, a word joined to a formula by a hyphen does not make the preview scroll sideways', async () => {
+    // Before, the whole word stayed with the formula and stuck out 38 pixels; the line breaks after the hyphen as it did before this work.
+    const narrow = await t.newPage({ viewport: { width: 360, height: 800 } });
+    await t.openWorkspace(narrow.page);
+    await narrow.page.locator('[data-file-input]').setInputFiles({ name: 'co2.md', mimeType: 'text/markdown', buffer: Buffer.from(OVERFLOW_SOURCE) });
+    await until(async () => ((await narrow.page.locator('[data-preview] h1').first().textContent().catch(() => '')) ?? '').startsWith('Die'), 'the imported document');
+    await narrow.page.locator('[data-view-mode="preview"]').click();
+    await narrow.page.evaluate(() => document.fonts.ready);
+    await narrow.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const measured = await narrow.page.evaluate(() => {
+      const preview = document.querySelector('[data-preview]');
+      const scroller = document.querySelector('.preview-scroll');
+      const heading = preview.querySelector('h1');
+      const table = preview.querySelector('table');
+      const right = (element) => element.getBoundingClientRect().right - parseFloat(getComputedStyle(element).paddingRight);
+      // The right edge of everything in the block, text included, line by line.
+      const furthest = (block) => {
+        const contents = document.createRange();
+        contents.selectNodeContents(block);
+        return Math.max(...[...contents.getClientRects()].map((rect) => rect.right));
+      };
+      return {
+        heading: Math.round(furthest(heading) - right(heading)) <= 0,
+        paragraph: Math.round(furthest(preview.querySelector('p')) - right(preview.querySelector('p'))) <= 0,
+        scroll: scroller.scrollWidth - scroller.clientWidth,
+        table: [table.scrollWidth, table.clientWidth],
+      };
+    });
+    assert.deepEqual(measured, { heading: true, paragraph: true, scroll: 0, table: [measured.table[1], measured.table[1]] }, JSON.stringify(measured));
+    await narrow.context.close();
   });
 
   await context.close();
