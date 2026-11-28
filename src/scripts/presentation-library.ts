@@ -822,7 +822,7 @@ export class PresentationLibrary extends HTMLElement {
    */
   async tryOpenFile(file: File): Promise<boolean> {
     if (this.busy) throw new Error('A presentation is already opening. Please wait a moment.');
-    // A file chosen while the example downloads comes first, whatever becomes of the file.
+    // A file chosen while the example is on its way (its download, or the read of the saved list it waits for) comes first, whatever becomes of the file.
     this.exampleChoice?.abort();
     this.busy = true;
     let operation = this.operation;
@@ -1647,9 +1647,12 @@ export class PresentationLibrary extends HTMLElement {
     const choice = new AbortController();
     this.exampleChoice = choice;
     const download = await this.downloadExample([this.operationAbort.signal, choice.signal]);
-    if (this.exampleChoice === choice) this.exampleChoice = undefined;
     // A failure is never shown above a list that is still being read.
     await listed;
+    // A chosen file stops this opening until here, also when the download had
+    // already ended and only the list was awaited. A later opening of the
+    // example has put its own controller here: that one is left alone.
+    if (this.exampleChoice === choice) this.exampleChoice = undefined;
     // The visitor has opened something else meanwhile, or has chosen a file
     // (also one that was then refused): neither the example nor a message
     // about it goes over that.

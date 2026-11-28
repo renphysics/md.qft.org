@@ -8,8 +8,9 @@
  * goes on playing it, and its list is right once it is read again. A
  * download that fails, through the link or the workspace's button, is said
  * once, above the saved list, and nothing of it stays above the next
- * presentation. A file chosen while the example downloads comes first, also
- * when the library then refuses that file.
+ * presentation. A file chosen while the example is on its way comes first,
+ * also when the library then refuses that file: while the example downloads,
+ * and once it has arrived and only the saved list is still being read.
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -21,6 +22,8 @@ export const title = 'Earlier copies of the site’s example';
 const EXAMPLE_TITLE = 'Quantum interference — Slidev';
 const EXAMPLE_ZIP = '**/slidev/interactive-physics.zip';
 const CONNECTION = 'The example could not be downloaded. Check the internet connection and try again.';
+/** The part of the site that reads the saved list (a file of the build, loaded when the library first opens). */
+const STORE_PART = /\/presentation-store\.[^/]*\.js$/;
 
 /** A minimal portable package that plays without errors. */
 function standIn(heading) {
@@ -65,13 +68,15 @@ function shownMessages(page) {
 }
 
 /**
- * Take out of the suite's record the example downloads this suite failed on
- * purpose, after checking that there are exactly `count` of them; any other
- * failed request is still reported.
+ * Take out of the suite's record the example downloads this suite failed or
+ * stopped on purpose, after checking that there are exactly `count` of them
+ * (or, with `atMost`, no more than that); any other failed request is still
+ * reported.
  */
-function setAsideFailedExample(t, count) {
-  const failed = t.failedRequests.filter((request) => request.error === 'net::ERR_FAILED' && /\/slidev\/interactive-physics\.zip$/.test(request.url));
-  assert.equal(failed.length, count, 'the example download, failed on purpose');
+function setAsideFailedExample(t, count, { error = 'net::ERR_FAILED', atMost = false } = {}) {
+  const failed = t.failedRequests.filter((request) => request.error === error && /\/slidev\/interactive-physics\.zip$/.test(request.url));
+  if (atMost) assert.ok(failed.length <= count, `no more than ${count} such report of the example download`);
+  else assert.equal(failed.length, count, 'the example download, failed on purpose');
   t.failedRequests.splice(0, t.failedRequests.length, ...t.failedRequests.filter((request) => !failed.includes(request)));
 }
 
@@ -217,7 +222,6 @@ export default async function run(t) {
     let release;
     const held = new Promise((resolve) => { release = resolve; });
     await page.route(EXAMPLE_ZIP, async (route) => { await held; await route.continue().catch(() => {}); });
-    const aside = t.deliveredDespiteAbort.length;
     await page.locator('[data-pres-example]').click();
     await until(async () => (await notice.textContent()) === 'Opening the interactive Slidev example…', 'the example to start');
     await page.locator('[data-pres-input]').setInputFiles({ name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('this is no ZIP archive at all') });
@@ -230,9 +234,59 @@ export default async function run(t) {
     assert.equal(await notice.textContent(), refusal, 'the refusal stays');
     assert.equal(await page.locator('[data-pres-library]').isVisible(), true, 'the library, not the example');
     assert.deepEqual(await stored(page), before);
-    // The page stopped the download itself. The suite proved earlier that the example arrives in full, so the
-    // harness has set this report aside; it is a stop on purpose, and is taken out of that list again.
-    const stopped = t.deliveredDespiteAbort.splice(aside);
-    assert.deepEqual(stopped.map((request) => `${request.error} ${new URL(request.url).pathname.split('/').pop()}`), ['net::ERR_ABORTED interactive-physics.zip'], 'the download was stopped when the file was chosen');
+    // The page stopped the download itself when the file was chosen, and the browser reports that request as aborted.
+    // The harness's proof of delivery is of the earlier requests, not of this one: it is taken out here, as a stop on purpose.
+    await until(() => t.failedRequests.length > 0, 'the report that the download was stopped', 5_000);
+    setAsideFailedExample(t, 1, { error: 'net::ERR_ABORTED' });
+  });
+
+  await t.step('A file chosen once the example has arrived, while the saved list is still being read, comes first too', async () => {
+    const broken = { name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('this is no ZIP archive at all') };
+    // Through the link, where the example opens the library itself, and through the library's own button.
+    for (const way of ['link', 'button']) {
+      const { context: own, page: late } = await t.newPage();
+      if (way === 'button') await t.openWorkspace(late);
+      // The part of the site that reads the saved list is held back: the list is still being read when the example has arrived.
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      let heldBack = 0;
+      await late.route(STORE_PART, async (route) => { heldBack += 1; await held; await route.continue().catch(() => {}); });
+      // The example is handed to the page whole, so the moment it has arrived is known.
+      let arrived;
+      const whole = new Promise((resolve) => { arrived = resolve; });
+      await late.route(EXAMPLE_ZIP, async (route) => { await route.fulfill({ response: await route.fetch() }); arrived(); });
+      if (way === 'link') await late.goto(new URL('?presentation=slidev-example', t.baseUrl).href, { waitUntil: 'domcontentloaded' });
+      else {
+        await late.locator('[data-open-presentations]').click();
+        await late.locator('[data-pres-example]').click();
+      }
+      await late.locator('[data-pres-library]').waitFor({ state: 'visible' });
+      await whole;
+      // Long enough for the page to have read the example; it now waits for the list only.
+      await sleep(500);
+      assert.equal(await late.locator('[data-pres-list]').getAttribute('aria-busy'), 'true', `${way}: the list is still being read`);
+      assert.equal(await late.locator('[data-pres-deck]').isVisible(), false, `${way}: the example has not opened yet`);
+      await late.locator('[data-pres-input]').setInputFiles(broken);
+      await sleep(300);
+      release();
+      const lateNotice = late.locator('[data-pres-notice]');
+      const outcome = await until(async () => (await late.locator('[data-pres-deck]').isVisible()) ? 'the example opened'
+        : /damaged or incomplete/.test(await lateNotice.textContent()) ? 'refused' : '', `${way}: the refusal of the chosen file`);
+      assert.equal(outcome, 'refused', `${way}: the example opened over the refusal of the chosen file`);
+      const refusal = await lateNotice.textContent();
+      // Long enough for the example to open, were it still wanted.
+      await sleep(2_000);
+      assert.ok(heldBack > 0, `${way}: the part that reads the saved list was held back (has its file been renamed?)`);
+      assert.equal(await lateNotice.textContent(), refusal, `${way}: the refusal stays`);
+      assert.equal(await late.locator('[data-pres-library]').isVisible(), true, `${way}: the library, not the example`);
+      assert.equal(await late.locator('[data-pres-deck]').isVisible(), false, `${way}: the example did not open`);
+      const saved = await stored(late);
+      assert.ok(!saved || (saved.records.length === 0 && saved.archives === 0), `${way}: nothing was saved`);
+      await own.close();
+    }
+    // The example arrived in full each time and was then not wanted. Some builds of the browser report such a download as
+    // aborted (the harness's class comment tells of it); with nothing saved there is no proof to give, and the stop was on purpose.
+    await sleep(300);
+    setAsideFailedExample(t, 2, { error: 'net::ERR_ABORTED', atMost: true });
   });
 }

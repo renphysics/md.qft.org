@@ -1783,6 +1783,72 @@ test('a file chosen while the example downloads comes first, also when the libra
   assert.ok(!slow.calls.notices.some((notice) => /could not be downloaded/.test(String(notice))), 'a stopped download is no failure to tell of');
 });
 
+test('a file chosen after the example’s download has ended, while the saved list is still being read, comes first too', { timeout: 5_000 }, async () => {
+  // Through the library's own button (the dialog is open, its list still being read) and through the link or the workspace (closed: the example opens the library itself).
+  for (const open of [true, false]) {
+    for (const refusal of ['a damaged ZIP', 'not a presentation']) {
+      const label = `${refusal}, ${open ? 'open' : 'closed'} dialog`;
+      const listed = deferred<void>();
+      let read = false;
+      const f = await exampleLibrary({
+        // The download is answered and read at once.
+        fetch: async () => ({ ok: true, blob: async () => { read = true; return new Blob(['current example']); } }),
+        open: async (file) => {
+          if (file.name !== 'broken.zip') return fixtureProject({ title: 'Quantum interference — Slidev', fileName: file.name, original: file });
+          if (refusal === 'a damaged ZIP') throw new Error('This ZIP is damaged or incomplete.');
+          return null;
+        },
+        list: async () => { await listed.promise; return { presentations: [], skipped: 0 }; },
+      });
+      const library = open ? f.instance.openLibrary() : undefined;
+      f.control('[data-pres-dialog]').open = open;
+      const example = f.instance.openExample();
+      // The download is over; only the list is awaited now.
+      for (let turn = 0; turn < 20 && !read; turn += 1) await new Promise((resolve) => setTimeout(resolve, 1));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      assert.equal(read, true, label);
+      assert.equal(f.calls.open, 0, `${label}: the example waits for the list`);
+      const chosen = f.instance.tryOpenFile(new File(['x'], 'broken.zip'));
+      if (refusal === 'a damaged ZIP') await assert.rejects(chosen, /damaged/, label);
+      else assert.equal(await chosen, false, label);
+      listed.resolve();
+      assert.equal(await example, false, label);
+      await library;
+      assert.equal(f.calls.open, 1, `${label}: only the chosen file was read`);
+      assert.equal(f.calls.save, 0, `${label}: the example is not saved`);
+      assert.ok(!f.calls.notices.some((notice) => /could not be downloaded|quantum-interference-slidev/.test(String(notice))), label);
+    }
+  }
+});
+
+test('after two openings of the example that overlap, a chosen file still stops the one that is left', { timeout: 5_000 }, async () => {
+  const answers = [deferred<void>(), deferred<void>()];
+  const signals: AbortSignal[] = [];
+  const f = await exampleLibrary({
+    fetch: (_url, init) => new Promise((resolve, reject) => {
+      const answer = answers[signals.length];
+      signals.push(init.signal);
+      init.signal.addEventListener('abort', () => reject(aborted()), { once: true });
+      void answer.promise.then(() => resolve({ ok: true, blob: async () => new Blob(['current example']) }));
+    }),
+    open: async (file) => { if (file.name === 'broken.zip') throw new Error('This ZIP is damaged or incomplete.'); return fixtureProject({ title: 'Quantum interference — Slidev', fileName: file.name, original: file }); },
+  });
+  f.control('[data-pres-dialog]').open = true;
+  const first = f.instance.openExample();
+  const second = f.instance.openExample();
+  // The first opening, which the second replaced, ends; it must not take the second one's place with it.
+  assert.equal(await first, false);
+  assert.equal(signals.length, 2);
+  assert.equal(signals[1].aborted, false, 'the second download goes on');
+  await assert.rejects(f.instance.tryOpenFile(new File(['x'], 'broken.zip')), /damaged/);
+  assert.equal(signals[1].aborted, true, 'the chosen file stops it');
+  answers[1].resolve();
+  assert.equal(await second, false);
+  assert.equal(f.calls.open, 1, 'only the chosen file was read');
+  assert.equal(f.calls.save, 0);
+  assert.ok(!f.calls.notices.some((notice) => /could not be downloaded|quantum-interference-slidev/.test(String(notice))));
+});
+
 test('from the library’s own button, a failure waits for a read of the saved list that is still under way', { timeout: 5_000 }, async () => {
   const listed = deferred<void>();
   const mine = { id: 'mine', title: 'My own lesson', engine: 'reveal', fileName: 'mine.zip', archiveSize: 900, createdAt: 2, updatedAt: 2 };

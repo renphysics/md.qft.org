@@ -178,8 +178,12 @@ async function describeResponse(request) {
  * The same report came for the site's Slidev example (1.6 MB) once its
  * download was read piece by piece, as the fonts are: the runner's browser
  * (Chromium 151) called the fetch aborted in a step in which the example
- * had opened and was saved. `exampleDelivered()` is the proof for it: the
- * archive that the library saved has the bytes of the file on the server.
+ * had opened and was saved. `exampleDelivered()` is the proof for it, and it
+ * is given for one request, the page's latest for the example: that request
+ * was answered, and the archive that the library saved has the bytes of the
+ * file on the server. A report about any other request for the example
+ * still fails the suite; tests/browser/harness.browser.mjs holds the harness
+ * to that.
  */
 export class SuiteContext {
   constructor({ browser, baseUrl, artifacts, name }) {
@@ -193,6 +197,8 @@ export class SuiteContext {
     this.failedRequests = [];
     this.deliveredDespiteAbort = [];
     this.deliveredProofs = [];
+    this.deliveredRequests = new WeakSet();
+    this.latestRequests = new WeakMap();
     this.externalRequests = [];
     this.currentStep = undefined;
     this.observedPages = [];
@@ -230,26 +236,42 @@ export class SuiteContext {
    */
   setAsideDelivered(delivered) {
     this.deliveredProofs.push(delivered);
-    const aside = this.failedRequests.filter(request => request.error === 'net::ERR_ABORTED' && request.resource === 'fetch' && delivered(request.url));
+    return this.moveAside(record => delivered(record.url));
+  }
+
+  /** Move the reports of an aborted fetch that `matches` from the failed requests to the ones set aside. */
+  moveAside(matches) {
+    const aside = this.failedRequests.filter(record => record.error === 'net::ERR_ABORTED' && record.resource === 'fetch' && matches(record));
     // In place: a suite may hold on to the list.
-    this.failedRequests.splice(0, this.failedRequests.length, ...this.failedRequests.filter(request => !aside.includes(request)));
+    this.failedRequests.splice(0, this.failedRequests.length, ...this.failedRequests.filter(record => !aside.includes(record)));
     this.deliveredDespiteAbort.push(...aside);
     return aside;
   }
 
   /**
-   * Proof that the site's own Slidev example reached this page in full: an
+   * Proof that the site's own Slidev example reached this page in full, given
+   * for the page's latest request for it: the request was answered, and an
    * archive that the library saved in the browser has the SHA-256 of the
    * file on the server. Waits for the example to be saved, and then sets
-   * aside a report that its download was aborted (see the class comment).
+   * aside a report that this one request was aborted (see the class
+   * comment), whether the report has come already or comes later. A request
+   * from another page, or an earlier or later one from this page, is not
+   * covered. Call it only once the page shows the example open: an example
+   * that an earlier step saved does not show that this request brought it.
    */
-  async exampleDelivered(page) {
+  async exampleDelivered(page, { timeout = 20_000 } = {}) {
     const url = new URL('slidev/interactive-physics.zip', this.baseUrl).href;
+    const request = this.latestRequests.get(page)?.get(url);
+    assert.ok(request, 'this page has asked for the example');
+    // 304: the browser asked whether its copy is still current, and it is.
+    const answered = await request.response();
+    assert.ok(answered && [200, 304].includes(answered.status()), 'the request for the example was answered');
     const answer = await fetch(url);
     assert.equal(answer.status, 200, url);
     const served = createHash('sha256').update(Buffer.from(await answer.arrayBuffer())).digest('hex');
-    await until(async () => (await page.evaluate(savedArchiveDigests)).includes(served), 'the example to be saved with the bytes of the file on the server', 20_000);
-    return this.setAsideDelivered(requested => requested === url);
+    await until(async () => (await page.evaluate(savedArchiveDigests)).includes(served), 'the example to be saved with the bytes of the file on the server', timeout);
+    this.deliveredRequests.add(request);
+    return this.moveAside(record => record.request === request);
   }
 
   observe(page) {
@@ -264,12 +286,20 @@ export class SuiteContext {
       if (this.allowedConsole.some(pattern => pattern.test(text))) return;
       this.consoleErrors.push({ page: page.url(), message: text });
     });
+    page.on('request', request => {
+      // The page's latest request for each address: a proof of delivery can be given for one request.
+      if (!this.latestRequests.has(page)) this.latestRequests.set(page, new Map());
+      this.latestRequests.get(page).set(request.url(), request);
+    });
     page.on('requestfailed', request => {
       const error = request.failure()?.errorText;
       if (error === 'csp' && this.allowedBlockedRequests.some(pattern => pattern.test(request.url()))) return;
       // Enough to tell from the results alone where a failure came from.
       const record = { url: request.url(), error, step: this.currentStep, resource: request.resourceType(), method: request.method(), page: page.url() };
-      const delivered = error === 'net::ERR_ABORTED' && record.resource === 'fetch' && this.deliveredProofs.some(proof => proof(record.url));
+      // Which request the record is of; not written to the results file.
+      Object.defineProperty(record, 'request', { value: request });
+      const delivered = error === 'net::ERR_ABORTED' && record.resource === 'fetch'
+        && (this.deliveredRequests.has(request) || this.deliveredProofs.some(proof => proof(record.url)));
       (delivered ? this.deliveredDespiteAbort : this.failedRequests).push(record);
       // Whether the page had an answer, and how much of it the browser can still hand over.
       void describeResponse(request).then(details => Object.assign(record, details));
