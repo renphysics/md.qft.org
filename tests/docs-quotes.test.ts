@@ -45,7 +45,12 @@ test('the documentation names the Slidev release that the Slidev instructions as
   const asked = `@slidev/cli ${SLIDEV_PROMPT_RELEASE} or newer`;
   assert.ok(generateSlidevPrompt({ topic: '', audience: '', language: '', duration: 45, mathLevel: '', demos: '' }).includes(asked));
   // A sentence may break anywhere in a document, so line breaks count as spaces.
-  for (const path of ['README.md', 'src/pages/guide.astro', 'public/slidev/README.md', 'tools/slidev/README.md']) {
-    assert.ok(doc(path).replace(/<\/?code>/g, '').replace(/`/g, '').replace(/\s+/g, ' ').includes(asked), `${path} names ${asked}`);
+  const plain = (path: string) => doc(path).replace(/<\/?code>/g, '').replace(/`/g, '').replace(/\s+/g, ' ');
+  for (const path of ['README.md', 'src/pages/guide.astro', 'public/slidev/README.md', 'tools/slidev/README.md', 'docs/ARCHITECTURE.md']) {
+    assert.ok(plain(path).includes(asked), `${path} names ${asked}`);
+  }
+  // The note for an older build is given below the same release.
+  for (const path of ['README.md', 'src/pages/guide.astro', 'tools/slidev/README.md', 'docs/ARCHITECTURE.md']) {
+    assert.ok(plain(path).includes(`a Slidev older than ${SLIDEV_PROMPT_RELEASE}`), `${path} says below which release a build gets the note`);
   }
 });

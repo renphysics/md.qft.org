@@ -282,8 +282,8 @@ files, so a crafted file cannot freeze the page.
   builds may not play. A build from a Slidev older than 52.14.2 gets a note
   that names the release it was built with and asks for `@slidev/cli` 52.14.2
   or newer in its `package.json`: such a build can show Slidev's own list of
-  slides at the top right of every slide (Slidev's go-to dialog shows the
-  result of an empty search, which returns every slide since fuse.js 7.3.0 of
+  slide titles at the top right of every slide (Slidev's go-to dialog shows
+  the result of an empty search, which returns every slide since fuse.js 7.3.0 of
   April 2026; Slidev 52.14.2 guards it).
 
 ### While it plays

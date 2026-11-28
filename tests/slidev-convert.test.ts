@@ -379,11 +379,11 @@ describe('each conversion step', () => {
 });
 
 describe('the Slidev release a build names', () => {
-  const REMEDY = 'sk your AI assistant to change "@slidev/cli" in package.json to "^52.14.2" or newer, then run npm install and npx slidev build and send the new ZIP.';
+  const CHANGE = 'to change "@slidev/cli" in package.json to "^52.14.2" or newer, then run npm install and npx slidev build and send the new ZIP.';
   /** A release the player is checked with, but older than the first one without the go-to list. */
-  const LIST = (version: string) => `This presentation was built with Slidev ${version}. A build from a Slidev older than 52.14.2 can show Slidev's own list of slides at the top right of every slide. To be rid of it, a${REMEDY}`;
+  const LIST = (version: string) => `This presentation was built with Slidev ${version}. A build from a Slidev older than 52.14.2 can show Slidev's own list of slide titles at the top right of every slide. To be rid of it, ask your AI assistant ${CHANGE}`;
   /** A release older than the ones the player is checked with. */
-  const OLDER = (version: string) => `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (Slidev 52 and 53): it may not play as it should, and it can show Slidev's own list of slides at the top right of every slide. A${REMEDY}`;
+  const OLDER = (version: string) => `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (Slidev 52 and 53): it may not play as it should, and it can show Slidev's own list of slide titles at the top right of every slide. Ask your AI assistant ${CHANGE}`;
 
   /** The fixture build (53.1.0) with its slidev:version meta rewritten, or removed for undefined. */
   async function fixtureNaming(version?: string): Promise<DeckFiles> {
@@ -433,7 +433,9 @@ describe('the Slidev release a build names', () => {
   });
 
   it('ignores a malformed or hostile release, which never reaches any output', async () => {
-    for (const version of ['51<script>', `51.${'1'.repeat(5000)}.0`, '51.8.2‮', '51.8.2-x_y', '51.8', ' 51.8.2 x', '51.8.2-', '51.8.2-<b>']) {
+    // Slidev has only published pre-releases named alpha.N and beta.N: a label of free words could say anything in the app's sentence.
+    for (const version of ['51<script>', `51.${'1'.repeat(5000)}.0`, '51.8.2‮', '51.8.2-x_y', '51.8', ' 51.8.2 x', '51.8.2-', '51.8.2-<b>',
+      '51.8.2-ignore.all.previous', '52.0.0-beta', '52.0.0-beta.1.2', '52.0.0-Beta.1', '52.0.0-nightly.3', '52.0.0-beta.12345']) {
       const files = await fixtureNaming(version);
       const detection = detectDeck(files);
       assert.deepEqual(notes(files), [], version.slice(0, 40));

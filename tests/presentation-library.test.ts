@@ -1531,6 +1531,19 @@ test('an example that cannot be fetched says so in plain words, and nothing is r
   assert.equal(refused.calls.removals.length, 0);
 });
 
+test('an example that fails after the visitor has opened something else says nothing over it', async () => {
+  for (const answer of [() => Promise.reject(new TypeError('Failed to fetch')), async () => ({ ok: false, blob: async () => new Blob(['not found']) })]) {
+    const waiting = deferred<void>();
+    const f = await exampleLibrary({ fetch: async () => { await waiting.promise; return answer(); } });
+    const opening = f.instance.openExample();
+    f.instance.nextOperation();
+    waiting.resolve();
+    await opening;
+    assert.equal(f.calls.removals.length, 0);
+    assert.equal(f.calls.save, 0, 'the example is not opened over the other presentation either');
+  }
+});
+
 test('a second opening of the current example changes nothing and says nothing more', async () => {
   const f = await exampleLibrary({
     save: async (input) => ({ info: { id: 'saved', title: input.title, engine: 'slidev' }, existing: true }),

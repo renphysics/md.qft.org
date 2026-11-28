@@ -191,6 +191,8 @@ test('markup of a shape we do not know, and a formula that failed, keep their te
   assert.equal(keepWithMath('', textBetween, ','), `${textBetween},`, 'text between the boxes');
   const unclosed = '<span class="katex"><span class="katex-html" aria-hidden="true"><span class="katex-base"><br>';
   assert.equal(keepWithMath('', unclosed, ','), `${unclosed},`, 'markup that does not close');
+  const followed = `${typeset('a+b')}<span>z</span>`;
+  assert.equal(keepWithMath('(', followed, ')'), `(${followed})`, 'something after the end of the formula');
   const empty = '<span class="katex"><span class="katex-html" aria-hidden="true"></span></span>';
   assert.equal(keepWithMath('(', empty, ')'), `(${empty})`, 'no parts at all');
   const error = '<span class="math-error" title="x">\\frac{</span>';

@@ -1615,19 +1615,20 @@ export class PresentationLibrary extends HTMLElement {
     this.openDialog();
     this.notice('Opening the interactive Slidev example…');
     const operation = this.nextOperation();
-    let response: Response;
-    let archive: Blob;
+    let archive: Blob | undefined;
+    let unavailable = 'The example could not be downloaded. Check the internet connection and try again.';
     try {
       // For about ten minutes after a new version of the site is published the
       // browser may still hold the earlier ZIP; no-cache makes it ask the server first.
-      response = await fetch(this.dataset.exampleUrl!, { cache: 'no-cache', signal: AbortSignal.timeout(30_000) });
-      archive = await response.blob();
+      const response = await fetch(this.dataset.exampleUrl!, { cache: 'no-cache', signal: AbortSignal.timeout(30_000) });
+      if (response.ok) archive = await response.blob();
+      else unavailable = 'The example could not be downloaded. Try again when the website is available.';
     } catch {
       // The browser's own words for a request that did not get through ("Failed to fetch") tell a visitor nothing.
-      throw new Error('The example could not be downloaded. Check the internet connection and try again.');
     }
-    if (!response.ok) throw new Error('The example could not be downloaded. Try again when the website is available.');
+    // The visitor has opened something else meanwhile: neither the example nor a message about it goes over that.
     if (operation !== this.operation) return;
+    if (!archive) throw new Error(unavailable);
     await this.tryOpenFile(new File([archive], 'quantum-interference-slidev.zip', { type: 'application/zip' }));
     await this.replaceEarlierExamples(archive);
   }

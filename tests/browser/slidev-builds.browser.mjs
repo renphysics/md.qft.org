@@ -245,7 +245,7 @@ export default async function run(t) {
     assert.equal(await page.locator('[data-pres-start-button]').isVisible(), true, 'it still plays');
     const notes = page.locator('[data-pres-notes]');
     if (!(await notes.evaluate((element) => element.open))) await notes.locator('summary').click();
-    const sentence = 'This presentation was built with Slidev 51.8.2, which is older than the releases the player is checked with (Slidev 52 and 53): it may not play as it should, and it can show Slidev\'s own list of slides at the top right of every slide. Ask your AI assistant to change "@slidev/cli" in package.json to "^52.14.2" or newer, then run npm install and npx slidev build and send the new ZIP.';
+    const sentence = 'This presentation was built with Slidev 51.8.2, which is older than the releases the player is checked with (Slidev 52 and 53): it may not play as it should, and it can show Slidev\'s own list of slide titles at the top right of every slide. Ask your AI assistant to change "@slidev/cli" in package.json to "^52.14.2" or newer, then run npm install and npx slidev build and send the new ZIP.';
     assert.ok((await page.locator('[data-pres-notes-list]').textContent()).includes(sentence), 'the note in Notes from the check');
     await page.locator('[data-pres-report]').click();
     await until(async () => (await page.evaluate(() => navigator.clipboard.readText())).startsWith('qft-deck-check/1'), 'the report to be copied');

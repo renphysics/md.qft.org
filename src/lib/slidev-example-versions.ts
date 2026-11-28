@@ -31,7 +31,7 @@ export const CURRENT_SLIDEV_EXAMPLE: SlidevExampleVersion = Object.freeze({
  * costs nothing.
  */
 export const EARLIER_SLIDEV_EXAMPLES: readonly SlidevExampleVersion[] = Object.freeze([
-  // 6eadcb2: the starter's README says what the site asks for and notes; never deployed.
+  // 6eadcb2: the starter's README first names a Slidev release; never deployed.
   { sha256: '676810d3eed2f2959d37e435e3defd486f8ba5d2aa281b0afc76d9be7f2a4804', size: 1676521 },
   // e3a069d: the styles named in the ZIP's README.txt; never deployed.
   { sha256: '6dca6c89d27ca6fa1dc626e74888dfede4e917b70e634efc53db8ce66e61eadc', size: 1676251 },

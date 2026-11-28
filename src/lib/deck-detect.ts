@@ -798,8 +798,14 @@ function detectSlidevBuild(files: DeckFiles, page: PageScan, issues: IssueList):
   };
 }
 
-/** A release as Slidev writes it into the slidev:version meta: 51.8.2, or 52.0.0-beta.1. */
-const SLIDEV_RELEASE = /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})(-[A-Za-z\d][A-Za-z\d.-]{0,29})?$/;
+/**
+ * A release as Slidev writes it into the slidev:version meta: 51.8.2, or
+ * 52.0.0-beta.1. The value comes from the deck's file and is quoted in a
+ * sentence of the app, so nothing else counts: Slidev has only ever published
+ * pre-releases named alpha.N and beta.N, and a label of free words could say
+ * anything.
+ */
+const SLIDEV_RELEASE = /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})(-(?:alpha|beta|rc)\.\d{1,4})?$/;
 
 /** Is the release `version` older than `than`? A pre-release of a release is older than the release. */
 function olderSlidevRelease(version: string, than: string): boolean {
@@ -813,9 +819,8 @@ function olderSlidevRelease(version: string, than: string): boolean {
   return parts[4] !== undefined && limit[4] === undefined;
 }
 
-/** The oldest release the conversion is checked with, and how the notes name the checked releases. */
-const SLIDEV_OLDEST_CHECKED = '52.0.0';
-const SLIDEV_CHECKED = 'Slidev 52 and 53';
+/** The major releases the conversion is checked with. */
+const SLIDEV_CHECKED = [52, 53];
 
 /**
  * The note for a build older than the release that the Slidev instructions
@@ -826,11 +831,11 @@ const SLIDEV_CHECKED = 'Slidev 52 and 53';
  */
 function slidevOlderNote(version: string): string | undefined {
   if (!olderSlidevRelease(version, SLIDEV_PROMPT_RELEASE)) return undefined;
-  const remedy = `ask your AI assistant to change "@slidev/cli" in package.json to "^${SLIDEV_PROMPT_RELEASE}" or newer, then run npm install and npx slidev build and send the new ZIP.`;
-  if (olderSlidevRelease(version, SLIDEV_OLDEST_CHECKED)) {
-    return `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (${SLIDEV_CHECKED}): it may not play as it should, and it can show Slidev's own list of slides at the top right of every slide. A${remedy.slice(1)}`;
+  const change = `to change "@slidev/cli" in package.json to "^${SLIDEV_PROMPT_RELEASE}" or newer, then run npm install and npx slidev build and send the new ZIP.`;
+  if (olderSlidevRelease(version, `${Math.min(...SLIDEV_CHECKED)}.0.0`)) {
+    return `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (Slidev ${SLIDEV_CHECKED.join(' and ')}): it may not play as it should, and it can show Slidev's own list of slide titles at the top right of every slide. Ask your AI assistant ${change}`;
   }
-  return `This presentation was built with Slidev ${version}. A build from a Slidev older than ${SLIDEV_PROMPT_RELEASE} can show Slidev's own list of slides at the top right of every slide. To be rid of it, ${remedy}`;
+  return `This presentation was built with Slidev ${version}. A build from a Slidev older than ${SLIDEV_PROMPT_RELEASE} can show Slidev's own list of slide titles at the top right of every slide. To be rid of it, ask your AI assistant ${change}`;
 }
 
 function slidevPackage(files: DeckFiles, path: string): boolean {

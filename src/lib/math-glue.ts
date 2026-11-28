@@ -16,12 +16,17 @@
  * What stays with a formula: after it, closing punctuation, an apostrophe or a
  * hyphen and a directly attached run of Latin, Greek or Cyrillic letters or
  * digits (as in "-th", "’s", "°C"); before it, opening punctuation and such a
- * run (as the 2 in 2π). A quotation mark of any shape is kept on either side:
- * which mark opens and which closes differs between languages (“x” in
- * English, „x“ in German, »x« in Danish), but a mark that touches a formula
- * belongs to it. A non-breaking space is kept on either side, because whoever
- * typed it asked for no break there. Chinese or Japanese text is not kept: a
- * break beside it is normal there. A full-width comma is kept.
+ * run (as the 2 in 2π). The quotation marks ' " ‘ ’ ‚ “ ” „ « » ‹ › are kept
+ * on either side: which mark opens and which closes differs between
+ * languages (“x” in English, „x“ in German, »x« in Danish), but a mark that
+ * touches a formula belongs to it. A non-breaking space is kept on either
+ * side, because whoever typed it asked for no break there. Chinese or
+ * Japanese text is not kept: a break beside it is normal there. A full-width
+ * comma is kept.
+ *
+ * The price: a box and the marks kept with it cannot be parted, so a box that
+ * nearly fills its line sticks out by the width of those marks, where before
+ * the marks went to the next line.
  */
 
 /** A kept run longer than this keeps only its punctuation. */
@@ -93,13 +98,16 @@ const HTML_OPEN = '<span class="katex-html" aria-hidden="true">';
 const BOX_OPEN = '<span class="katex-base">';
 const TAG = String.raw`<(\/)?[A-Za-z][\w:-]*[^>]*?(\/)?>`;
 
+const CLOSE = '</span></span>';
+
 /**
- * KaTeX's inline markup split into what stands before the parts of its
- * visual half (the opening tags and the MathML), those parts, and what
- * follows them. A part is a box, or the marker of a line break written in
- * the formula. Undefined for markup of any other shape.
+ * The MathML and the parts of the visual half of KaTeX's inline markup. A
+ * part is a box, or the marker of a line break written in the formula.
+ * Undefined for markup of any other shape: no visual half, text between the
+ * parts, tags that do not close, or anything after the formula's own end.
  */
-function splitParts(html: string): { before: string; parts: string[]; after: string } | undefined {
+function splitParts(html: string): { mathml: string; parts: string[] } | undefined {
+  if (!html.startsWith(KATEX_OPEN)) return undefined;
   const start = html.indexOf(HTML_OPEN);
   if (start < 0) return undefined;
   const from = start + HTML_OPEN.length;
@@ -110,7 +118,9 @@ function splitParts(html: string): { before: string; parts: string[]; after: str
   let begin = from;
   for (let match; (match = tag.exec(html));) {
     if (match[1]) {
-      if (depth === 0) return match.index === begin ? { before: html.slice(0, from), parts, after: html.slice(match.index) } : undefined;
+      if (depth === 0) {
+        return match.index === begin && html.slice(match.index) === CLOSE ? { mathml: html.slice(KATEX_OPEN.length, start), parts } : undefined;
+      }
       depth -= 1;
       if (depth === 0) {
         parts.push(html.slice(begin, tag.lastIndex));
@@ -125,7 +135,7 @@ function splitParts(html: string): { before: string; parts: string[]; after: str
   return undefined;
 }
 
-const isBox = (part: string | undefined): part is string => part !== undefined && part.startsWith(BOX_OPEN);
+const isBox = (part: string) => part.startsWith(BOX_OPEN);
 
 /**
  * The markup of a typeset inline formula with the text kept before and after
@@ -140,19 +150,19 @@ export function keepWithMath(leading: string, html: string, trailing: string): s
   if (!leading && !trailing) return html;
   const before = escapeText(leading);
   const after = escapeText(trailing);
-  const split = html.startsWith(KATEX_OPEN) ? splitParts(html) : undefined;
+  const split = splitParts(html);
   if (!split || !split.parts.length) return `${before}${html}${after}`;
-  if (split.parts.length === 1) {
-    return isBox(split.parts[0]) ? `${KEEP}${before}${KATEX_KEPT}${html.slice(KATEX_OPEN.length)}${after}</span>` : `${before}${html}${after}`;
-  }
+  const { mathml } = split;
   const parts = [...split.parts];
+  if (parts.length === 1) {
+    return isBox(parts[0]) ? `${KEEP}${before}${KATEX_KEPT}${html.slice(KATEX_OPEN.length)}${after}</span>` : `${before}${html}${after}`;
+  }
   const first = leading && isBox(parts[0]) ? parts.shift()! : '';
   const last = trailing && isBox(parts[parts.length - 1]) ? parts.pop()! : '';
   // The MathML is what a screen reader reads and what comes first when the
   // formula is copied: it stays once, with the first part of the formula.
-  const mathml = split.before.slice(KATEX_OPEN.length, split.before.length - HTML_OPEN.length);
-  const head = first ? `${KEEP}${before}${KATEX_KEPT}${mathml}${HTML_OPEN}${first}</span></span></span>` : before;
-  const middle = parts.length || !first ? `${KATEX_OPEN}${first ? '' : mathml}${HTML_OPEN}${parts.join('')}${split.after}` : '';
-  const tail = last ? `${KEEP}${KATEX_KEPT}${HTML_OPEN}${last}</span></span>${after}</span>` : after;
+  const head = first ? `${KEEP}${before}${KATEX_KEPT}${mathml}${HTML_OPEN}${first}${CLOSE}</span>` : before;
+  const middle = parts.length || !first ? `${KATEX_OPEN}${first ? '' : mathml}${HTML_OPEN}${parts.join('')}${CLOSE}` : '';
+  const tail = last ? `${KEEP}${KATEX_KEPT}${HTML_OPEN}${last}${CLOSE}${after}</span>` : after;
   return `${head}${middle}${tail}`;
 }
