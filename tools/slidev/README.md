@@ -21,7 +21,7 @@ notes, and conversion depends on the build output of recent Slidev releases
 (checked with 52 and 53). A build from a Slidev older than 52.14.2 gets a
 note that names the release it was built with and asks for `@slidev/cli`
 52.14.2 or newer in its `package.json`: such a build can show Slidev's own
-list of slides on every slide.
+list of slide titles at the top right of every slide.
 
 Use this starter and packager when you want more than that: a package that
 carries its editable source, plays exactly the compiled HTML you checked
@@ -61,12 +61,6 @@ the package locally. It does not upload your slides or call an AI service.
 the title in the `pack` script, or use the explicit command above, for a new
 lesson. To regenerate the website's example, set `--out
 ../../public/slidev/interactive-physics.zip` from this repository directory.
-Then, in the site's `src/lib/slidev-example-versions.ts` (two folders up,
-like the ZIP), move the `CURRENT_SLIDEV_EXAMPLE` entry to the start of `EARLIER_SLIDEV_EXAMPLES` and
-enter the new ZIP's SHA-256 and size as `CURRENT_SLIDEV_EXAMPLE` (the test in
-`tests/slidev-starter.test.ts` prints both when they are out of date). Copies
-of the old example that visitors saved in their browsers are then replaced
-when they open the new one.
 
 ## What the ZIP contains
 

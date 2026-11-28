@@ -16,7 +16,8 @@ import { CURRENT_SLIDEV_EXAMPLE, EARLIER_SLIDEV_EXAMPLES, earlierExamplesAttribu
  * Then, in src/lib/slidev-example-versions.ts, move the CURRENT entry to the
  * start of the earlier versions and enter the new ZIP's SHA-256 and size as
  * CURRENT, so that copies of the old example saved in visitors' browsers are
- * replaced when they open the new one.
+ * replaced when they open the new one. The tests below print the values and
+ * fail until that is done.
  */
 const starterBytes = readFileSync(new URL('../public/slidev/interactive-physics.zip', import.meta.url));
 const starter = unzipSync(new Uint8Array(starterBytes));
@@ -64,7 +65,7 @@ test('the Starter ZIP has every file of tools/slidev, so a new file means regene
 });
 
 test('the list of example versions names the committed Starter ZIP as current, and every earlier version once', () => {
-  const regenerated = 'public/slidev/interactive-physics.zip was regenerated: in src/lib/slidev-example-versions.ts move the CURRENT entry to the start of EARLIER_SLIDEV_EXAMPLES, '
+  const regenerated = 'public/slidev/interactive-physics.zip is not CURRENT_SLIDEV_EXAMPLE: in src/lib/slidev-example-versions.ts move the CURRENT entry to the start of EARLIER_SLIDEV_EXAMPLES, '
     + `then enter the new ZIP as CURRENT: { sha256: '${createHash('sha256').update(starterBytes).digest('hex')}', size: ${starterBytes.length} }`;
   assert.equal(CURRENT_SLIDEV_EXAMPLE.sha256, createHash('sha256').update(starterBytes).digest('hex'), regenerated);
   assert.equal(CURRENT_SLIDEV_EXAMPLE.size, starterBytes.length, regenerated);
@@ -77,6 +78,49 @@ test('the list of example versions names the committed Starter ZIP as current, a
   assert.equal(new Set(EARLIER_SLIDEV_EXAMPLES.map((version) => version.sha256)).size, EARLIER_SLIDEV_EXAMPLES.length, 'each earlier version once');
   // The library element carries the list in an attribute that the page script reads strictly.
   assert.match(earlierExamplesAttribute(), /^[0-9a-f]{64}:\d+( [0-9a-f]{64}:\d+)*$/);
+});
+
+/**
+ * The versions of the example ZIP in the git history that leads to HEAD, newest
+ * first, or a reason why the history cannot be read. A shallow clone (the CI
+ * checkout has depth 1) gives only the versions it has.
+ */
+function historyOfExample(): { versions: { commit: string; sha256: string; size: number }[] } | { skip: string } {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const path = 'public/slidev/interactive-physics.zip';
+  if (!existsSync(`${root}.git`)) return { skip: 'no git repository here (an exported tree)' };
+  let commits: string[];
+  try {
+    commits = execFileSync('git', ['log', '--format=%H', 'HEAD', '--', path], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
+  } catch (error) {
+    return { skip: `git log failed: ${(error as Error).message.split('\n')[0]}` };
+  }
+  if (!commits.length) return { skip: 'the git history has no version of the example' };
+  const versions = [];
+  for (const commit of commits) {
+    let bytes: Buffer;
+    try {
+      bytes = execFileSync('git', ['show', `${commit}:${path}`], { cwd: root, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch {
+      continue; // The commit removed the file: there is no version to list.
+    }
+    versions.push({ commit, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length });
+  }
+  return { versions };
+}
+
+test('every version of the example in the git history is the current one or an earlier one in the list', (context) => {
+  const history = historyOfExample();
+  if ('skip' in history) {
+    context.skip(history.skip);
+    return;
+  }
+  const listed = [CURRENT_SLIDEV_EXAMPLE, ...EARLIER_SLIDEV_EXAMPLES];
+  for (const version of history.versions) {
+    assert.ok(listed.some((entry) => entry.sha256 === version.sha256 && entry.size === version.size),
+      `public/slidev/interactive-physics.zip of commit ${version.commit.slice(0, 7)} is missing from src/lib/slidev-example-versions.ts: `
+      + `add { sha256: '${version.sha256}', size: ${version.size} } to EARLIER_SLIDEV_EXAMPLES (when the ZIP is rebuilt, move the CURRENT entry there first), so that visitors' saved copies of it are replaced`);
+  }
 });
 
 /** A text as a regular expression that matches exactly that text. */

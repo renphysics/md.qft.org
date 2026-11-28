@@ -9,9 +9,11 @@
  * visitor's own is never matched, whatever its name or title: only these
  * exact bytes are.
  *
- * When the ZIP is regenerated, move the CURRENT entry to the start of EARLIER
- * and enter the new ZIP's digest and size as CURRENT. tests/slidev-starter.test.ts
- * checks that CURRENT is the committed ZIP.
+ * After rebuilding the ZIP from tools/slidev (tools/slidev/README.md says how),
+ * move the CURRENT entry to the start of EARLIER, then enter the new ZIP's
+ * SHA-256 and size as CURRENT. Otherwise visitors keep their old copy for ever.
+ * tests/slidev-starter.test.ts prints the new values, and checks that every
+ * version of the ZIP in the git history is listed here.
  */
 export interface SlidevExampleVersion {
   /** SHA-256 of the ZIP, lowercase hexadecimal. */
@@ -22,7 +24,7 @@ export interface SlidevExampleVersion {
 
 /** The example that the site ships now. */
 export const CURRENT_SLIDEV_EXAMPLE: SlidevExampleVersion = Object.freeze({
-  sha256: '4f1267c8d6fda356349eb2da9b5123f8c9cc5c41142daef8e13d14c9b3ab86a0', size: 1676579,
+  sha256: '03e7fad97bda92bb7ae83a05112a45106f840c66cd19784b372a4219e8aea9c2', size: 1676373,
 });
 
 /**
@@ -31,13 +33,15 @@ export const CURRENT_SLIDEV_EXAMPLE: SlidevExampleVersion = Object.freeze({
  * costs nothing.
  */
 export const EARLIER_SLIDEV_EXAMPLES: readonly SlidevExampleVersion[] = Object.freeze([
+  // 03b95fa: the starter's README names Slidev 52.14.2 and holds the maintainers' step; never deployed.
+  { sha256: '4f1267c8d6fda356349eb2da9b5123f8c9cc5c41142daef8e13d14c9b3ab86a0', size: 1676579 },
   // 6eadcb2: the starter's README first names a Slidev release; never deployed.
   { sha256: '676810d3eed2f2959d37e435e3defd486f8ba5d2aa281b0afc76d9be7f2a4804', size: 1676521 },
   // e3a069d: the styles named in the ZIP's README.txt; never deployed.
   { sha256: '6dca6c89d27ca6fa1dc626e74888dfede4e917b70e634efc53db8ce66e61eadc', size: 1676251 },
   // 87a1b0c: every slide given its design; never deployed.
   { sha256: 'dd517a2022b37a7f4e1f8a89f5b75a7b3e9497d3276727a6360d35af6800aabf', size: 1676237 },
-  // 7881c10: deployed until 2026-11-28; three slides without their design, "In phaseAt".
+  // 7881c10: on main and deployed when this list was written (2026-11-28); three slides without their design, "In phaseAt".
   { sha256: '37dbc3e5c68a0fa4fe877c296ed75deb51b440b9a2d63e03358ca6e27279c558', size: 1675649 },
   // 9a0d7ac: never deployed.
   { sha256: 'a27875260cf23fb4cef1e2be3b04b2309c442a82427656e465695ef9c32876cd', size: 1675461 },
