@@ -827,8 +827,8 @@ const SLIDEV_CHECKED = [52, 53];
  * The note for a build older than the release that the Slidev instructions
  * ask for (slidev-prompt.ts says why that one), or undefined; `version`
  * matches SLIDEV_RELEASE. Such a build can show Slidev's own go-to list of
- * slide titles on every slide; whether it does depends on the fuse.js it was
- * built with (fuse.js 7.3.0 or newer). The build's script carries that
+ * slide titles at the top right of every slide; whether it does depends on
+ * the fuse.js it was built with (fuse.js 7.3.0 or newer). The build's script carries that
  * version, but the check does not read it, so the note says "can".
  */
 function slidevOlderNote(version: string): string | undefined {

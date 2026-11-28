@@ -72,6 +72,8 @@ test('the documentation describes the Slidev list in the words of the note', () 
     // Every mention of the list in these documents uses the same words.
     for (const mention of text.matchAll(/list of slide[^.;:)]*/g)) assert.ok(mention[0].startsWith('list of slide titles at the top right of every slide'), `${path}: "${mention[0].slice(0, 80)}"`);
   }
+  // Only a Slidev 52 build older than the release is said to play: Slidev 51 and 0.x builds may not.
+  assert.doesNotMatch(plain('README.md'), /A build from a Slidev older than [\d.]+ \([^)]*\) plays/);
   // public/slidev/README.md names the release but does not describe the list.
   assert.doesNotMatch(plain('public/slidev/README.md'), /list of slide/);
 });

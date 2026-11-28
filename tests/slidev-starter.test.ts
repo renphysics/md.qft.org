@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
@@ -82,16 +84,18 @@ test('the list of example versions names the committed Starter ZIP as current, a
 
 /**
  * The versions of the example ZIP in the git history that leads to HEAD, newest
- * first, or a reason why the history cannot be read. A shallow clone (the CI
- * checkout has depth 1) gives only the versions it has.
+ * first, or a reason why the history cannot be read. --full-history also walks
+ * a merged branch whose ZIP the merge did not keep: that version was committed,
+ * and may have been previewed or deployed. A shallow clone gives only the
+ * versions it has: the CI checkout has depth 1, so there this test checks only
+ * HEAD's ZIP, and only a run in a full clone checks the whole history.
  */
-function historyOfExample(): { versions: { commit: string; sha256: string; size: number }[] } | { skip: string } {
-  const root = fileURLToPath(new URL('../', import.meta.url));
+function historyOfExample(root = fileURLToPath(new URL('../', import.meta.url))): { versions: { commit: string; sha256: string; size: number }[] } | { skip: string } {
   const path = 'public/slidev/interactive-physics.zip';
-  if (!existsSync(`${root}.git`)) return { skip: 'no git repository here (an exported tree)' };
+  if (!existsSync(join(root, '.git'))) return { skip: 'no git repository here (an exported tree)' };
   let commits: string[];
   try {
-    commits = execFileSync('git', ['log', '--format=%H', 'HEAD', '--', path], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
+    commits = execFileSync('git', ['log', '--full-history', '--format=%H', 'HEAD', '--', path], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
   } catch (error) {
     return { skip: `git log failed: ${(error as Error).message.split('\n')[0]}` };
   }
@@ -120,6 +124,38 @@ test('every version of the example in the git history is the current one or an e
     assert.ok(listed.some((entry) => entry.sha256 === version.sha256 && entry.size === version.size),
       `public/slidev/interactive-physics.zip of commit ${version.commit.slice(0, 7)} is missing from src/lib/slidev-example-versions.ts: `
       + `add { sha256: '${version.sha256}', size: ${version.size} } to EARLIER_SLIDEV_EXAMPLES (when the ZIP is rebuilt, move the CURRENT entry there first), so that visitors' saved copies of it are replaced`);
+  }
+});
+
+test('the history of the example includes a merged branch whose ZIP the merge did not keep', (context) => {
+  const root = mkdtempSync(join(tmpdir(), 'slidev-history-'));
+  try {
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] });
+    const commitZip = (content: string) => {
+      writeFileSync(join(root, 'public/slidev/interactive-physics.zip'), content);
+      git('add', '-A');
+      git('commit', '-q', '-m', content);
+    };
+    try {
+      git('init', '-q', '-b', 'main');
+    } catch {
+      context.skip('git is not available');
+      return;
+    }
+    mkdirSync(join(root, 'public/slidev'), { recursive: true });
+    commitZip('A');
+    git('checkout', '-q', '-b', 'side');
+    commitZip('X');
+    git('checkout', '-q', 'main');
+    commitZip('Z');
+    git('merge', '-q', '-s', 'ours', '-m', 'merge side, keep Z', 'side');
+    const history = historyOfExample(root);
+    assert.ok(!('skip' in history), 'the toy history is read');
+    const name = new Map(['A', 'X', 'Z'].map((content) => [createHash('sha256').update(content).digest('hex'), content]));
+    const found = new Set(history.versions.map((version) => name.get(version.sha256)));
+    assert.deepEqual([...found].sort(), ['A', 'X', 'Z'], 'every version reachable from HEAD is found, also the side branch\'s X');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

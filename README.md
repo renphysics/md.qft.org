@@ -280,14 +280,14 @@ files, so a crafted file cannot freeze the page.
   there is nothing to change in the presentation. Conversion was checked on
   builds from Slidev 52 and 53 (52.11.5, 52.20.1, 53.1.0, 53.2.0); builds
   from older versions may not play. A build from a Slidev older than 52.14.2
-  (52.11.5 among these) plays, and gets a note that names the release it was
-  built with and asks for `@slidev/cli` 52.14.2 or newer in its
-  `package.json`: such a build can show Slidev's own list of slide titles at
-  the top right of every slide (Slidev's go-to dialog shows the result of an
-  empty search, which returns every slide since fuse.js 7.3.0 of April 2026;
-  Slidev 52.14.2 guards it). A build that names no release, or names it in a
-  form the site does not accept, gets a note that the site could not tell
-  which Slidev version made it.
+  gets a note that names the release it was built with and asks for
+  `@slidev/cli` 52.14.2 or newer in its `package.json`; a Slidev 52 build of
+  that kind (52.11.5 among these) still plays. Such a build can show Slidev's
+  own list of slide titles at the top right of every slide (Slidev's go-to
+  dialog shows the result of an empty search, which returns every slide
+  since fuse.js 7.3.0 of April 2026; Slidev 52.14.2 guards it). A build
+  that names no release, or names it in a form the site does not accept,
+  gets a note that the site could not tell which Slidev version made it.
 
 ### While it plays
 
