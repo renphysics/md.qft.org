@@ -1737,6 +1737,95 @@ test('an answer that arrives while another chosen file is still being read says 
   }
 });
 
+test('a file chosen while the example downloads comes first, also when the library then refuses that file', { timeout: 5_000 }, async () => {
+  for (const refusal of ['a damaged ZIP', 'not a presentation']) {
+    let stopped = 0;
+    const answered = deferred<void>();
+    const f = await exampleLibrary({
+      // The download is answered late; stopping it ends it with the browser's abort error.
+      fetch: (_url, init) => new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () => { stopped += 1; reject(aborted()); }, { once: true });
+        void answered.promise.then(() => resolve({ ok: true, blob: async () => new Blob(['current example']) }));
+      }),
+      open: async (file) => {
+        if (file.name !== 'broken.zip') return fixtureProject({ title: 'Quantum interference — Slidev', fileName: file.name, original: file });
+        if (refusal === 'a damaged ZIP') throw new Error('This ZIP is damaged or incomplete.');
+        return null;
+      },
+    });
+    f.control('[data-pres-dialog]').open = true;
+    const example = f.instance.openExample();
+    const chosen = f.instance.tryOpenFile(new File(['x'], 'broken.zip'));
+    if (refusal === 'a damaged ZIP') await assert.rejects(chosen, /damaged/, refusal);
+    else assert.equal(await chosen, false, refusal);
+    // Were the download not stopped, it would be answered now and the example would open over the refusal.
+    answered.resolve();
+    assert.equal(await example, false, refusal);
+    assert.equal(stopped, 1, `${refusal}: the download is stopped`);
+    assert.equal(f.calls.open, 1, `${refusal}: only the chosen file was read`);
+    assert.equal(f.calls.save, 0, `${refusal}: the example is not saved`);
+    assert.ok(!f.calls.notices.some((notice) => /could not be downloaded|quantum-interference-slidev/.test(String(notice))), refusal);
+  }
+  // The same while the saved list is still being read: the example waits for the list, and by then the refused file is done with.
+  const listed = deferred<void>();
+  const slow = await exampleLibrary({
+    fetch: neverAnswered,
+    open: async (file) => { if (file.name === 'broken.zip') throw new Error('This ZIP is damaged or incomplete.'); return fixtureProject({ title: 'Quantum interference — Slidev', fileName: file.name, original: file }); },
+    list: async () => { await listed.promise; return { presentations: [], skipped: 0 }; },
+  });
+  const library = slow.instance.openLibrary();
+  slow.control('[data-pres-dialog]').open = true;
+  const example = slow.instance.openExample();
+  await assert.rejects(slow.instance.tryOpenFile(new File(['x'], 'broken.zip')), /damaged/);
+  listed.resolve();
+  assert.equal(await example, false);
+  await library;
+  assert.ok(!slow.calls.notices.some((notice) => /could not be downloaded/.test(String(notice))), 'a stopped download is no failure to tell of');
+});
+
+test('from the library’s own button, a failure waits for a read of the saved list that is still under way', { timeout: 5_000 }, async () => {
+  const listed = deferred<void>();
+  const mine = { id: 'mine', title: 'My own lesson', engine: 'reveal', fileName: 'mine.zip', archiveSize: 900, createdAt: 2, updatedAt: 2 };
+  const f = await exampleLibrary({
+    fetch: async () => { throw new TypeError('Failed to fetch'); },
+    list: async () => { await listed.promise; return { presentations: [mine], skipped: 0 }; },
+  });
+  f.instance.records = [];
+  const shown: { notice: unknown; count: string }[] = [];
+  f.instance.notice = (message: unknown) => { f.calls.notices.push(message); shown.push({ notice: message, count: f.control('[data-pres-count]').textContent }); };
+  // Presentations was chosen a moment ago: the dialog is open and its list is still being read.
+  const library = f.instance.openLibrary();
+  f.control('[data-pres-dialog]').open = true;
+  const opening = f.instance.openExample();
+  setTimeout(() => listed.resolve(), 30);
+  assert.equal(await opening, false);
+  await library;
+  assert.deepEqual(shown.filter((entry) => entry.notice === CONNECTION), [{ notice: CONNECTION, count: '1' }], 'the failure is shown once, above the list that was read');
+});
+
+test('after a failed download the sentence about saved presentations that could not be read is said again', { timeout: 5_000 }, async () => {
+  const unread = '1 saved presentation could not be read. It is kept in this browser unchanged.';
+  for (const [answer, sentence] of [[() => Promise.reject(new TypeError('Failed to fetch')), CONNECTION], [async () => ({ ok: false, blob: async () => new Blob(['not found']) }), WEBSITE]] as const) {
+    const f = await exampleLibrary({ fetch: answer, list: async () => ({ presentations: [], skipped: 1 }) });
+    assert.equal(await f.instance.openExample(), false);
+    assert.ok(f.calls.notices.includes(unread), 'the list read says it first');
+    assert.equal(f.calls.notices.at(-1), `${sentence} ${unread}`, 'and the failure, which stays above the list, does not take it away');
+  }
+  // Without such a record the failure stands alone.
+  const plain = await exampleLibrary({ fetch: async () => { throw new TypeError('Failed to fetch'); } });
+  assert.equal(await plain.instance.openExample(), false);
+  assert.equal(plain.calls.notices.at(-1), CONNECTION);
+  // And the sentence is not kept beyond the read that gave it: the next read finds every record.
+  let reads = 0;
+  const later = await exampleLibrary({ fetch: async () => { throw new TypeError('Failed to fetch'); }, list: async () => ({ presentations: [], skipped: (reads += 1) === 1 ? 1 : 0 }) });
+  await later.instance.openLibrary();
+  assert.equal(later.calls.notices.at(-1), unread);
+  await later.instance.openLibrary();
+  later.control('[data-pres-dialog]').open = true;
+  assert.equal(await later.instance.openExample(), false);
+  assert.equal(later.calls.notices.at(-1), CONNECTION);
+});
+
 test('an example that fails after the visitor has opened something else says nothing over it', { timeout: 5_000 }, async () => {
   for (const answer of [() => Promise.reject(new TypeError('Failed to fetch')), async () => ({ ok: false, blob: async () => new Blob(['not found']) })]) {
     const waiting = deferred<void>();

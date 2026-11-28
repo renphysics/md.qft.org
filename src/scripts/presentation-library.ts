@@ -171,6 +171,12 @@ export class PresentationLibrary extends HTMLElement {
   private player?: PresentationPlayer;
   private active?: ActiveDeck;
   private records: StoredPresentationInfo[] = [];
+  /** The read of the saved list that is under way, or the last one. */
+  private listing: Promise<void> = Promise.resolve();
+  /** What the last read of the saved list said about records it could not read, or nothing. */
+  private unread = '';
+  /** While the example downloads: aborted when the visitor chooses a file meanwhile. */
+  private exampleChoice?: AbortController;
   /** Decks that could not be saved: compressed bytes only, bounded below. */
   private temporary = new Map<string, LibraryRecord>();
   private operation = 0;
@@ -614,13 +620,20 @@ export class PresentationLibrary extends HTMLElement {
     await this.refreshLibrary();
   }
 
-  private async refreshLibrary(): Promise<void> {
+  private refreshLibrary(): Promise<void> {
+    this.listing = this.readLibrary();
+    return this.listing;
+  }
+
+  private async readLibrary(): Promise<void> {
+    this.unread = '';
     try {
       const { listPresentationsDetailed } = await import('../lib/presentation-store');
       const listing = await listPresentationsDetailed();
       this.records = listing.presentations;
       if (listing.skipped) {
-        this.notice(`${listing.skipped} saved ${listing.skipped === 1 ? 'presentation' : 'presentations'} could not be read. ${listing.skipped === 1 ? 'It is' : 'They are'} kept in this browser unchanged.`);
+        this.unread = `${listing.skipped} saved ${listing.skipped === 1 ? 'presentation' : 'presentations'} could not be read. ${listing.skipped === 1 ? 'It is' : 'They are'} kept in this browser unchanged.`;
+        this.notice(this.unread);
       }
     } catch (error) {
       // The list could not be read: say why in its place, rather than
@@ -809,6 +822,8 @@ export class PresentationLibrary extends HTMLElement {
    */
   async tryOpenFile(file: File): Promise<boolean> {
     if (this.busy) throw new Error('A presentation is already opening. Please wait a moment.');
+    // A file chosen while the example downloads comes first, whatever becomes of the file.
+    this.exampleChoice?.abort();
     this.busy = true;
     let operation = this.operation;
     try {
@@ -1624,16 +1639,24 @@ export class PresentationLibrary extends HTMLElement {
   async openExample(): Promise<boolean> {
     if (this.busy) return false;
     // Opened from the link or the workspace: the library as Presentations shows
-    // it, with the saved list read while the example downloads.
-    const listed = this.q<HTMLDialogElement>('[data-pres-dialog]').open ? undefined : this.openLibrary();
+    // it, with the saved list read while the example downloads. From the
+    // library's own button, a read of the list that is still under way.
+    const listed = this.q<HTMLDialogElement>('[data-pres-dialog]').open ? this.listing : this.openLibrary();
     this.notice('Opening the interactive Slidev example…');
     const operation = this.nextOperation();
-    const download = await this.downloadExample(this.operationAbort.signal);
+    const choice = new AbortController();
+    this.exampleChoice = choice;
+    const download = await this.downloadExample([this.operationAbort.signal, choice.signal]);
+    if (this.exampleChoice === choice) this.exampleChoice = undefined;
+    // A failure is never shown above a list that is still being read.
     await listed;
-    // The visitor has opened something else meanwhile, or is opening a file:
-    // neither the example nor a message about it goes over that.
-    if (operation !== this.operation || this.busy) return false;
-    if (typeof download === 'string') { this.notice(download); return false; }
+    // The visitor has opened something else meanwhile, or has chosen a file
+    // (also one that was then refused): neither the example nor a message
+    // about it goes over that.
+    if (choice.signal.aborted || operation !== this.operation || this.busy) return false;
+    // The list stays on show after a failure: what it could not read is said again, or it would be lost.
+    const failed = (sentence: string) => this.notice(this.unread ? `${sentence} ${this.unread}` : sentence);
+    if (typeof download === 'string') { failed(download); return false; }
     const file = new File([download], 'quantum-interference-slidev.zip', { type: 'application/zip' });
     // The site made this file, so the visitor cannot remake it: a file that is
     // not the example (a document or lesson; a page that a network or proxy
@@ -1642,14 +1665,15 @@ export class PresentationLibrary extends HTMLElement {
     const notGiven = 'The example could not be downloaded. Try again when the website is available.';
     try {
       if (!(await this.tryOpenFile(file))) {
-        if (operation === this.operation) this.notice(notGiven);
+        if (operation === this.operation) failed(notGiven);
         return false;
       }
     } catch (error) {
       // Refused while being read (the operation is still ours): the file is
       // not what the site gives. Once tryOpenFile has gone on to check it, the
       // error is the check's own, as for any file.
-      this.notice(operation === this.operation && errorMessage(error, '') !== LOAD_FAILURE_TEXT ? notGiven : error);
+      if (operation === this.operation && errorMessage(error, '') !== LOAD_FAILURE_TEXT) failed(notGiven);
+      else this.notice(error);
       return false;
     }
     await this.replaceEarlierExamples(download);
@@ -1660,12 +1684,13 @@ export class PresentationLibrary extends HTMLElement {
    * Download the example, or the sentence that says why it could not be. It
    * is given up only when it stands still for exampleStallMs: no answer yet,
    * or no new bytes since the last piece. A slow download that keeps
-   * arriving is never cut off. A superseded operation stops it at once.
+   * arriving is never cut off. Each of the signals stops it at once: another
+   * opening has begun, or the visitor has chosen a file.
    */
-  private async downloadExample(superseded: AbortSignal): Promise<Blob | string> {
+  private async downloadExample(superseded: AbortSignal[]): Promise<Blob | string> {
     const controller = new AbortController();
     const stop = () => controller.abort();
-    superseded.addEventListener('abort', stop, { once: true });
+    for (const signal of superseded) signal.addEventListener('abort', stop, { once: true });
     let timer: number | undefined;
     const wait = () => { window.clearTimeout(timer); timer = window.setTimeout(stop, PresentationLibrary.exampleStallMs); };
     try {
@@ -1690,7 +1715,7 @@ export class PresentationLibrary extends HTMLElement {
       return 'The example could not be downloaded. Check the internet connection and try again.';
     } finally {
       window.clearTimeout(timer);
-      superseded.removeEventListener('abort', stop);
+      for (const signal of superseded) signal.removeEventListener('abort', stop);
     }
   }
 

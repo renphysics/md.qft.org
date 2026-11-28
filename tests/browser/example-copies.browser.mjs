@@ -8,12 +8,13 @@
  * goes on playing it, and its list is right once it is read again. A
  * download that fails, through the link or the workspace's button, is said
  * once, above the saved list, and nothing of it stays above the next
- * presentation.
+ * presentation. A file chosen while the example downloads comes first, also
+ * when the library then refuses that file.
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
-import { until } from './harness.mjs';
+import { sleep, until } from './harness.mjs';
 
 export const title = 'Earlier copies of the site’s example';
 
@@ -207,5 +208,31 @@ export default async function run(t) {
     await until(async () => /Saved in this browser/.test(await page.locator('[data-pres-storage]').textContent()), 'the next presentation to be saved');
     assert.deepEqual(await shownMessages(page), [], 'nothing about the example above the next presentation');
     assert.equal(await page.locator('[data-dialog-notice]').count(), 0);
+  });
+
+  await t.step('A file chosen while the example downloads comes first: when the library refuses it, the example does not open over the refusal', async () => {
+    await backToLibrary(page);
+    const before = await stored(page);
+    // The example's answer is held back until the chosen file has been refused.
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(EXAMPLE_ZIP, async (route) => { await held; await route.continue().catch(() => {}); });
+    const aside = t.deliveredDespiteAbort.length;
+    await page.locator('[data-pres-example]').click();
+    await until(async () => (await notice.textContent()) === 'Opening the interactive Slidev example…', 'the example to start');
+    await page.locator('[data-pres-input]').setInputFiles({ name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('this is no ZIP archive at all') });
+    await until(async () => /damaged or incomplete/.test(await notice.textContent()), 'the refusal of the chosen file');
+    const refusal = await notice.textContent();
+    release();
+    // Long enough for the example to open, were its download still wanted.
+    await sleep(2_000);
+    await page.unroute(EXAMPLE_ZIP);
+    assert.equal(await notice.textContent(), refusal, 'the refusal stays');
+    assert.equal(await page.locator('[data-pres-library]').isVisible(), true, 'the library, not the example');
+    assert.deepEqual(await stored(page), before);
+    // The page stopped the download itself. The suite proved earlier that the example arrives in full, so the
+    // harness has set this report aside; it is a stop on purpose, and is taken out of that list again.
+    const stopped = t.deliveredDespiteAbort.splice(aside);
+    assert.deepEqual(stopped.map((request) => `${request.error} ${new URL(request.url).pathname.split('/').pop()}`), ['net::ERR_ABORTED interactive-physics.zip'], 'the download was stopped when the file was chosen');
   });
 }
