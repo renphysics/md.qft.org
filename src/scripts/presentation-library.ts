@@ -1618,7 +1618,8 @@ export class PresentationLibrary extends HTMLElement {
   /**
    * Open the site's own Slidev example. It says itself, in the library's
    * notice, when the example could not be downloaded or opened, so a caller
-   * has nothing to repeat. Resolves true when the example is on show.
+   * has nothing to repeat. Resolves true when the example is on show; the
+   * callers need not read it, since the notice already says what happened.
    */
   async openExample(): Promise<boolean> {
     if (this.busy) return false;
@@ -1634,13 +1635,23 @@ export class PresentationLibrary extends HTMLElement {
     if (operation !== this.operation || this.busy) return false;
     if (typeof download === 'string') { this.notice(download); return false; }
     const file = new File([download], 'quantum-interference-slidev.zip', { type: 'application/zip' });
+    // The site made this file, so the visitor cannot remake it: a file that is
+    // not the example (a document or lesson; a page that a network or proxy
+    // handed out in its place, which reads as a damaged ZIP) means the website
+    // did not give it. Only a part of the site that could not load keeps its own sentence.
+    const notGiven = 'The example could not be downloaded. Try again when the website is available.';
     try {
       if (!(await this.tryOpenFile(file))) {
-        // Not a presentation: a network that hands out a page of its own in place of the file.
-        if (operation === this.operation) this.notice('The example could not be downloaded. Try again when the website is available.');
+        if (operation === this.operation) this.notice(notGiven);
         return false;
       }
-    } catch (error) { this.notice(error); return false; }
+    } catch (error) {
+      // Refused while being read (the operation is still ours): the file is
+      // not what the site gives. Once tryOpenFile has gone on to check it, the
+      // error is the check's own, as for any file.
+      this.notice(operation === this.operation && errorMessage(error, '') !== LOAD_FAILURE_TEXT ? notGiven : error);
+      return false;
+    }
     await this.replaceEarlierExamples(download);
     return this.active?.project.fileName === file.name;
   }

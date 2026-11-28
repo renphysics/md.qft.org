@@ -1518,7 +1518,7 @@ function streamed(init: any, pieces: string[], gapMs: number, stopAfter = Infini
 
 const REPLACED_ONE = 'The example was updated. It replaces the earlier copy in your library.';
 
-test('the site’s example is fetched afresh, and once it is saved an earlier copy of it in the library is replaced', async () => {
+test('the site’s example is fetched afresh, and once it is saved an earlier copy of it in the library is replaced', { timeout: 5_000 }, async () => {
   const f = await exampleLibrary();
   await f.instance.openExample();
   assert.equal(f.calls.fetches.length, 1);
@@ -1534,13 +1534,13 @@ test('the site’s example is fetched afresh, and once it is saved an earlier co
   assert.equal(f.instance.active.project.title, 'Quantum interference — Slidev', 'the example stays open');
 });
 
-test('several earlier copies of the example are named in the plural', async () => {
+test('several earlier copies of the example are named in the plural', { timeout: 5_000 }, async () => {
   const f = await exampleLibrary({ removeEarlier: async () => [{ id: 'old' }, { id: 'older' }] });
   await f.instance.openExample();
   assert.equal(f.calls.notices.at(-1), 'The example was updated. It replaces 2 earlier copies in your library.');
 });
 
-test('nothing is removed when the example could not be saved', async () => {
+test('nothing is removed when the example could not be saved', { timeout: 5_000 }, async () => {
   const f = await exampleLibrary({ save: async () => { throw new Error('Browser storage is full'); }, find: async () => undefined });
   await f.instance.openExample();
   assert.equal(f.calls.removals.length, 0);
@@ -1549,7 +1549,7 @@ test('nothing is removed when the example could not be saved', async () => {
   assert.equal(f.instance.temporary.size, 1, 'the example plays from memory');
 });
 
-test('nothing is removed when the fetched example is itself an earlier version, from a stale server or cache', async () => {
+test('nothing is removed when the fetched example is itself an earlier version, from a stale server or cache', { timeout: 5_000 }, async () => {
   const stale = new Blob(['current example']);
   const f = await exampleLibrary({}, `${await hashArchive(stale)}:${stale.size}`);
   await f.instance.openExample();
@@ -1557,7 +1557,7 @@ test('nothing is removed when the fetched example is itself an earlier version, 
   assert.notEqual(f.calls.notices.at(-1), REPLACED_ONE);
 });
 
-test('an example that cannot be fetched says so in plain words, in the library’s own notice, and nothing is removed', async () => {
+test('an example that cannot be fetched says so in plain words, in the library’s own notice, and nothing is removed', { timeout: 5_000 }, async () => {
   // The browser's own "Failed to fetch" told a visitor nothing; since the example is fetched afresh, an offline visitor meets it more often.
   // The library says it itself, in place of "Opening…", so a caller (the workspace) has nothing to repeat.
   const offline = await exampleLibrary({ fetch: async () => { throw new TypeError('Failed to fetch'); } });
@@ -1599,15 +1599,21 @@ test('a failure as the workspace meets it: nothing is thrown, one sentence repla
   assert.deepEqual(Array.from(f.instance.records, (record: any) => record.id), ['mine', 'old']);
 });
 
-test('an example the downloaded file cannot open says so in the notice, and resolves false', async () => {
-  const damaged = await exampleLibrary({ open: async () => { throw new Error('This ZIP file is damaged.'); } });
+test('an example the downloaded file cannot open says so in the notice, and resolves false', { timeout: 5_000 }, async () => {
+  // A network or proxy that hands out a page of its own in place of the ZIP: it reads as a damaged ZIP.
+  // The site made the file, so "make the ZIP again" would ask the visitor for something they cannot do.
+  const damaged = await exampleLibrary({ open: async () => { throw new Error('This ZIP is damaged or incomplete, perhaps because the download did not finish. Download it again or make the ZIP again, then open the new file.'); } });
   assert.equal(await damaged.instance.openExample(), false);
-  assert.equal(String(damaged.calls.notices.at(-1)), 'Error: This ZIP file is damaged.');
-  // A network that hands out a page of its own in place of the ZIP.
-  const page = await exampleLibrary({ open: async () => null });
-  assert.equal(await page.instance.openExample(), false);
-  assert.equal(page.calls.notices.at(-1), WEBSITE);
-  assert.equal(page.calls.save + damaged.calls.save, 0);
+  assert.equal(damaged.calls.notices.at(-1), WEBSITE);
+  // A download that is a document or lesson rather than a presentation.
+  const lesson = await exampleLibrary({ open: async () => null });
+  assert.equal(await lesson.instance.openExample(), false);
+  assert.equal(lesson.calls.notices.at(-1), WEBSITE);
+  // A part of the site that could not load keeps its own sentence: a reload helps, not waiting for the website.
+  const unloaded = await exampleLibrary({ open: async () => { throw new TypeError('Failed to fetch dynamically imported module: /_astro/deck-project.js'); } });
+  assert.equal(await unloaded.instance.openExample(), false);
+  assert.equal(errorMessage(unloaded.calls.notices.at(-1), ''), LOAD_FAILURE_TEXT);
+  assert.equal(lesson.calls.save + damaged.calls.save + unloaded.calls.save, 0);
 });
 
 test('the download is given up after 30 seconds without an answer', { timeout: 5_000 }, async () => {
@@ -1731,7 +1737,7 @@ test('an answer that arrives while another chosen file is still being read says 
   }
 });
 
-test('an example that fails after the visitor has opened something else says nothing over it', async () => {
+test('an example that fails after the visitor has opened something else says nothing over it', { timeout: 5_000 }, async () => {
   for (const answer of [() => Promise.reject(new TypeError('Failed to fetch')), async () => ({ ok: false, blob: async () => new Blob(['not found']) })]) {
     const waiting = deferred<void>();
     const f = await exampleLibrary({ fetch: async () => { await waiting.promise; return answer(); } });
@@ -1744,7 +1750,7 @@ test('an example that fails after the visitor has opened something else says not
   }
 });
 
-test('a second opening of the current example changes nothing and says nothing more', async () => {
+test('a second opening of the current example changes nothing and says nothing more', { timeout: 5_000 }, async () => {
   const f = await exampleLibrary({
     save: async (input) => ({ info: { id: 'saved', title: input.title, engine: 'slidev' }, existing: true }),
     removeEarlier: async () => [],
@@ -1754,7 +1760,7 @@ test('a second opening of the current example changes nothing and says nothing m
   assert.match(String(f.calls.notices.at(-1)), /already in your library/);
 });
 
-test('entries of the earlier-versions attribute in any other form are ignored', async () => {
+test('entries of the earlier-versions attribute in any other form are ignored', { timeout: 5_000 }, async () => {
   const valid = `${'a'.repeat(64)}:1675649`;
   const f = await exampleLibrary({}, [
     `${'A'.repeat(64)}:12`, `${'a'.repeat(63)}:12`, `${'a'.repeat(65)}:12`, `${'b'.repeat(64)}`, `${'b'.repeat(64)}:`, `${'b'.repeat(64)}:0`,
@@ -1768,7 +1774,7 @@ test('entries of the earlier-versions attribute in any other form are ignored', 
   assert.equal(none.calls.removals.length, 0, 'no valid entry, nothing to compare');
 });
 
-test('the notice does not cover a presentation opened while the earlier copies were removed', async () => {
+test('the notice does not cover a presentation opened while the earlier copies were removed', { timeout: 5_000 }, async () => {
   const removal = deferred<unknown>();
   // The removal itself says when it has begun, so the test does not have to guess how long hashing takes.
   const begun = deferred<void>();
@@ -1784,7 +1790,7 @@ test('the notice does not cover a presentation opened while the earlier copies w
   assert.deepEqual(Array.from(f.instance.records, (record: any) => record.id), ['saved'], 'the list is still right for when it is shown');
 });
 
-test('a clean-up that fails leaves the example open and the earlier copy listed', async () => {
+test('a clean-up that fails leaves the example open and the earlier copy listed', { timeout: 5_000 }, async () => {
   const f = await exampleLibrary({ removeEarlier: async () => { throw new PresentationStorageError('Browser storage is full.'); } });
   await f.instance.openExample();
   assert.equal(f.instance.active.project.title, 'Quantum interference — Slidev');
