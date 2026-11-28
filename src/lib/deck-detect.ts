@@ -806,9 +806,11 @@ function detectSlidevBuild(files: DeckFiles, page: PageScan, issues: IssueList):
  * 0.51.0-beta.4. The value comes from the deck's file and is quoted in a
  * sentence of the app, so nothing else counts: a label of free words could
  * say anything. Slidev has only ever published pre-releases named alpha.N and
- * beta.N; rc.N is accepted too, as the other usual form.
+ * beta.N; rc.N is accepted too, as the other usual form. A number has at
+ * most four digits and no leading zero, as in every published release.
  */
-const SLIDEV_RELEASE = /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})(-(?:alpha|beta|rc)\.\d{1,4})?$/;
+const SLIDEV_NUMBER = String.raw`(0|[1-9]\d{0,3})`;
+const SLIDEV_RELEASE = new RegExp(`^${SLIDEV_NUMBER}\\.${SLIDEV_NUMBER}\\.${SLIDEV_NUMBER}(-(?:alpha|beta|rc)\\.${SLIDEV_NUMBER})?$`);
 
 /** Is the release `version` older than `than`? A pre-release of a release is older than the release. */
 function olderSlidevRelease(version: string, than: string): boolean {

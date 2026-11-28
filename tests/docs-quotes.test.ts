@@ -80,5 +80,5 @@ test('the documentation describes the Slidev list in the words of the note', () 
 
 test('the FAQ about Create with AI names the Slidev release that the instructions ask for', () => {
   const answer = siteFaqs.find((faq) => faq.question.startsWith('How do I ask AI to create slides'))?.answer ?? '';
-  assert.ok(answer.includes(`Slidev ${SLIDEV_PROMPT_RELEASE} or newer`), answer);
+  assert.ok(answer.includes(`Slidev needs an assistant that can run commands, or a computer with Node.js. Its instructions ask for Slidev ${SLIDEV_PROMPT_RELEASE} or newer;`), answer);
 });

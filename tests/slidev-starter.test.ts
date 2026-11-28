@@ -123,6 +123,10 @@ test('every version of the example in the git history is the current one or an e
     return;
   }
   const listed = [CURRENT_SLIDEV_EXAMPLE, ...EARLIER_SLIDEV_EXAMPLES];
+  // Newest first, as the list says: the order in which the history first shows each version.
+  const order = [...new Set(history.versions.map((version) => version.sha256))];
+  assert.deepEqual(listed.map((entry) => entry.sha256).filter((sha256) => order.includes(sha256)), order.filter((sha256) => listed.some((entry) => entry.sha256 === sha256)),
+    'the versions stand in the list newest first: the current one, then the earlier ones in the order of the history');
   for (const version of history.versions) {
     assert.ok(listed.some((entry) => entry.sha256 === version.sha256 && entry.size === version.size),
       `public/slidev/interactive-physics.zip of commit ${version.commit.slice(0, 7)} is missing from src/lib/slidev-example-versions.ts: `
@@ -162,10 +166,54 @@ test('the history of the example includes a merged branch whose ZIP the merge di
   }
 });
 
+/**
+ * Whether the step of a workflow that uses actions/checkout asks for the
+ * whole history: `fetch-depth: 0` among the inputs of that step, and nowhere
+ * else. Read from the text: the step's lines are the list item that holds
+ * the `uses:` line, and its inputs are the lines indented deeper than its
+ * `with:` (or a mapping on the `with:` line itself).
+ */
+function checkoutFetchesAll(workflow: string): boolean {
+  const lines = workflow.split('\n').map((line) => line.replace(/\s+$/, ''));
+  const indent = (line: string) => line.length - line.trimStart().length;
+  const uses = lines.findIndex((line) => /^\s*(?:-\s+)?uses:\s*['"]?actions\/checkout@/.test(line));
+  if (uses < 0) return false;
+  // The list item that holds the uses line: back to its dash, on to the next line that is not deeper than the dash.
+  let start = uses;
+  while (start > 0 && !/^\s*-\s/.test(lines[start])) start -= 1;
+  const dash = indent(lines[start]);
+  let end = start + 1;
+  while (end < lines.length && (!lines[end].trim() || indent(lines[end]) > dash)) end += 1;
+  const step = lines.slice(start, end);
+  const depth = /fetch-depth:\s*(['"]?)0\1\s*(?:#.*)?$/;
+  const at = step.findIndex((line) => /^\s*(?:-\s+)?with:/.test(line));
+  if (at < 0) return false;
+  const inline = /with:\s*\{(.*)\}\s*(?:#.*)?$/.exec(step[at]);
+  if (inline) return inline[1].split(',').some((entry) => depth.test(entry.trim()));
+  const key = indent(step[at].replace(/^(\s*)-\s/, '$1  '));
+  const inputs = [];
+  for (const line of step.slice(at + 1)) {
+    if (line.trim() && indent(line) <= key) break;
+    inputs.push(line);
+  }
+  return inputs.some((line) => /^\s*fetch-depth:/.test(line) && depth.test(line));
+}
+
 test('the Check workflow fetches the whole history, so that every version of the example is compared there', () => {
   const workflow = readFileSync(new URL('../.github/workflows/check.yml', import.meta.url), 'utf8');
-  const checkout = /uses: actions\/checkout@[^\n]*\n\s+with:\n((?:\s+[^\n-][^\n]*\n)+)/.exec(workflow)?.[1] ?? '';
-  assert.match(checkout, /^\s+fetch-depth: 0$/m, 'with a shallow checkout the history test sees only the last commit and can no longer notice a version that was dropped from the list');
+  assert.ok(checkoutFetchesAll(workflow), 'with a shallow checkout the history test is skipped and can no longer notice a version that was dropped from the list');
+  // The reading itself: other ways of writing it count, the setting in another step or in a script does not.
+  const step = (inputs: string) => `jobs:\n  check:\n    steps:\n      - name: Check out source\n        uses: actions/checkout@abc # v7\n${inputs}      - name: Set up Node\n        uses: actions/setup-node@abc\n        with:\n          node-version: 24\n`;
+  for (const inputs of ['        with:\n          persist-credentials: false\n          fetch-depth: 0\n', "        with:\n          fetch-depth: '0'\n", '        with:\n          fetch-depth: "0"  # whole history\n',
+    '        with:   \n          # a comment\n          fetch-depth:   0   \n', '        with: { persist-credentials: false, fetch-depth: 0 }\n']) {
+    assert.equal(checkoutFetchesAll(step(inputs)), true, inputs);
+  }
+  assert.equal(checkoutFetchesAll('steps:\n  - uses: actions/checkout@abc\n    with:\n      fetch-depth: 0\n  - run: echo\n'), true, 'the uses line as the first line of the step');
+  for (const inputs of ['', '        with:\n          persist-credentials: false\n', '        with:\n          fetch-depth: 1\n', '        with:\n          fetch-depth: 00\n', '        with:\n          # fetch-depth: 0\n          persist-credentials: false\n']) {
+    assert.equal(checkoutFetchesAll(step(inputs)), false, inputs);
+  }
+  const elsewhere = step('        with:\n          persist-credentials: false\n').replace('          node-version: 24\n', '          node-version: 24\n          fetch-depth: 0\n      - run: |\n          echo "fetch-depth: 0"\n');
+  assert.equal(checkoutFetchesAll(elsewhere), false, 'the setting in another step, or in a script, does not count');
 });
 
 /** A text as a regular expression that matches exactly that text. */
