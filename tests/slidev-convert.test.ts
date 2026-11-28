@@ -383,7 +383,9 @@ describe('the Slidev release a build names', () => {
   /** A release the player is checked with, but older than the first one without the go-to list. */
   const LIST = (version: string) => `This presentation was built with Slidev ${version}. A build from a Slidev older than 52.14.2 can show Slidev's own list of slide titles at the top right of every slide. To remove it, ask your AI assistant ${CHANGE}`;
   /** The note for a build whose release the site does not know: it quotes nothing of the value. */
-  const UNKNOWN = 'This looks like a Slidev build, but the site could not tell which Slidev version made it: the build names none, as builds from Slidev older than 0.49 do, or names it in a form the site does not read. A build that old may not play as it should. If something is wrong when it plays, ask your AI assistant to make sure that "@slidev/cli" in package.json is "^52.14.2" or newer, then to run npm install and npx slidev build and send the new ZIP.';
+  const UNKNOWN = 'This looks like a Slidev build, but the site could not tell which Slidev version made it: the build names none, as builds from Slidev older than 0.49 do, or names it in a form the site does not read. So the site cannot tell whether the build is recent enough to play as it should. If something is wrong when it plays, ask your AI assistant to make sure that "@slidev/cli" in package.json is "^52.14.2" or newer, then to run npm install and npx slidev build and send the new ZIP.';
+  // The report for AI cuts a note at 500 characters. This one is close to that and must stay whole, also with a longer release number in it.
+  assert.ok(UNKNOWN.length + 4 <= 500, `the note is ${UNKNOWN.length} characters long`);
   /** A release older than the ones the player is checked with. */
   const OLDER = (version: string) => `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (Slidev 52 and 53): it may not play as it should, and it can show Slidev's own list of slide titles at the top right of every slide. Ask your AI assistant ${CHANGE}`;
 

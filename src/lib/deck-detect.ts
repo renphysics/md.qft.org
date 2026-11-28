@@ -779,12 +779,14 @@ function detectSlidevBuild(files: DeckFiles, page: PageScan, issues: IssueList):
   // The release comes from the deck's file and is quoted in a note: only a plain release spelling counts.
   // A build that names no release and one whose value is refused get the same note, which quotes nothing.
   // The build may play well (a release written in another form) or not (a release older than 0.49: the
-  // first to write its release into a build is @slidev/cli 0.49.0), so the note names both causes and says
-  // what to ask for only if something is wrong: without that, assistants guessed the cause and the remedy.
+  // first to write its release into a build is @slidev/cli 0.49.0), so the note names both causes, says what
+  // follows for either (the site cannot tell whether the build is recent enough), and says what to ask for
+  // only if something is wrong: without that, assistants guessed the cause and the remedy. The report cuts a
+  // note at 500 characters; a test holds this one below that.
   if (SLIDEV_RELEASE.test(declared)) version = declared;
   else {
     issues.add('slidev-version-unknown', 'warning',
-      `This looks like a Slidev build, but the site could not tell which Slidev version made it: the build names none, as builds from Slidev older than 0.49 do, or names it in a form the site does not read. A build that old may not play as it should. If something is wrong when it plays, ask your AI assistant to make sure that "@slidev/cli" in package.json is "^${SLIDEV_PROMPT_RELEASE}" or newer, then to run npm install and npx slidev build and send the new ZIP.`,
+      `This looks like a Slidev build, but the site could not tell which Slidev version made it: the build names none, as builds from Slidev older than 0.49 do, or names it in a form the site does not read. So the site cannot tell whether the build is recent enough to play as it should. If something is wrong when it plays, ask your AI assistant to make sure that "@slidev/cli" in package.json is "^${SLIDEV_PROMPT_RELEASE}" or newer, then to run npm install and npx slidev build and send the new ZIP.`,
       page.path);
   }
   const older = version === undefined ? undefined : slidevOlderNote(version);
