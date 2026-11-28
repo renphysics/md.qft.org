@@ -10,9 +10,10 @@
  * of the box's parent. When the text after a formula begins with a character
  * that belongs to it, the last box therefore goes into a KaTeX span of its own
  * that does not wrap, and the text stays outside, as ordinary text. Measured
- * in Chromium 158, this holds the characters before which Unicode forbids a
- * break (, . ; : ! ? ) ] } quotation marks, a no-break space, /, full-width
- * closers); in Firefox 159 it holds any character. The text is not wrapped
+ * in Chromium 158, this holds closing punctuation (, . ; : ! ? ) ] }),
+ * quotation marks, a no-break space, / and full-width closers, but not a
+ * hyphen, a dash, …, %, °, letters or digits; in Firefox 159 it holds any
+ * character. The text is not wrapped
  * with the box: Chromium's search (window.find and the search bar) does not
  * find a phrase that starts in text after an inline-block inside an element
  * and goes on outside it, so ", then" or "-th term" could not be found.
@@ -50,7 +51,7 @@ export const KEEP_LIMIT = 16;
 
 const WORD = String.raw`\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Nd}\p{M}`;
 // A no-break space and a narrow no-break space, written as escapes because they cannot be seen in source.
-const SPACE = String.raw`  `;
+const SPACE = String.raw`\u00a0\u202f`;
 const QUOTES = String.raw`'"‘’‚“”„«»‹›`;
 const CLOSERS = String.raw`,.;:!?%)\]}\-\/‐‑–…‰°′″` + QUOTES
   + String.raw`、。，．：；！？）］｝〉》」』】〕〗` + SPACE;
@@ -162,7 +163,7 @@ export function keepWithMath(leading: string, html: string, holdEnd: boolean): s
   // The MathML is what a screen reader reads and what comes first when the
   // formula is copied: it stays once, with the first part of the formula.
   const head = first ? `${KEEP}${before}${KATEX_KEPT}${mathml}${HTML_OPEN}${first}${CLOSE}</span>` : before;
-  const middle = parts.length || !first ? `${KATEX_OPEN}${first ? '' : mathml}${HTML_OPEN}${parts.join('')}${CLOSE}` : '';
+  const middle = parts.length ? `${KATEX_OPEN}${first ? '' : mathml}${HTML_OPEN}${parts.join('')}${CLOSE}` : '';
   const tail = last ? `${KATEX_KEPT}${HTML_OPEN}${last}${CLOSE}` : '';
   return `${head}${middle}${tail}`;
 }

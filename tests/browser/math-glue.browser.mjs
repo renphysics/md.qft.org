@@ -19,8 +19,9 @@ import { until } from './harness.mjs';
 export const title = 'Text beside inline formulas';
 
 // [name, text before, formula, text after, what happens to the text after]
-// 'held': the last box does not wrap, and Chromium does not break before such
-// a character after it (Unicode forbids it). 'loose': the last box does not
+// 'held': the last box does not wrap, and Chromium 158 was measured not to
+// break before such a character after it (closing punctuation, quotation
+// marks, a no-break space, /, full-width closers). 'loose': the last box does not
 // wrap either, which holds the text in Firefox, but Chromium may still break
 // before a hyphen, a letter, a digit, % or °, as it did before (see
 // math-glue.ts). false: the text after is not kept. The text before is kept
@@ -46,6 +47,11 @@ const CASES = [
   ['Chinese text after', '其中我们把这个量记作', 'x', '是一个实数变量并且随时间变化的量就是这样', false],
   ['long sum', 'we then obtain the long sum ', 'a+b+c+d+e+f+g+h+i+j=k+l+m+n+o+p+q', ', which is the result', 'held'],
   ['long, brackets', 'we then obtain the long sum (', 'a+b+c+d+e+f+g+h+i+j=k+l+m+n+o+p+q', '), which is the result', 'held'],
+  ['colon', 'there is only one value that we need here, ', 'x', ': it is the length of the rod', 'held'],
+  ['question mark', 'and so what is the value of the number ', 'x', '? Nobody knows it yet', 'held'],
+  ['exclamation mark', 'and so we find at last the result ', 'x=1', '! This was easy to see', 'held'],
+  ['square brackets', 'on the closed and bounded interval [', 'a', '] of the real line here', 'held'],
+  ['curly brackets', 'the set is then written in short as {', 'a', '} in the rest of this text', 'held'],
   ['fraction', 'the ratio of the two is then ', '\\frac{a}{b}', '; it does not depend on scale', 'held'],
   // A formula with a line break of its own must keep wrapping: kept whole, it stuck out of a phone's screen.
   ['line break in formula', 'we get the two lines (', 'a+b+c+d+e+f+g+h+i+j+k+l+m+n+o=p \\\\ q+r=s', '), so it works', 'held'],
