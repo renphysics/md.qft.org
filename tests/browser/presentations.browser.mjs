@@ -87,6 +87,7 @@ export default async function run(t) {
     await page.locator('[data-pres-example]').click();
     await page.locator('[data-pres-start-button]').waitFor({ state: 'visible', timeout: 30_000 });
     await until(async () => (await page.locator('[data-pres-storage]').textContent()).includes('Saved in this browser'), 'the imported ZIP to be saved');
+    await t.exampleDelivered(page);
     assert.equal(await page.locator('[data-pres-host] iframe').count(), 0, 'Importing a package must not execute its scripts');
     assert.match(await page.locator('[data-pres-title]').textContent(), /Quantum interference/);
     const bounds = await dialog.boundingBox();

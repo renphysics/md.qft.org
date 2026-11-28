@@ -86,10 +86,11 @@ async function importPackage(page, name, buffer) {
   await backToLibrary(page);
 }
 
-async function openExample(page) {
+async function openExample(t, page) {
   await page.locator('[data-pres-example]').click();
   await page.locator('[data-pres-start-button]').waitFor({ state: 'visible', timeout: 30_000 });
   await until(async () => (await page.locator('[data-pres-title]').textContent()) === EXAMPLE_TITLE, 'the example to open');
+  await t.exampleDelivered(page);
 }
 
 export default async function run(t) {
@@ -123,7 +124,7 @@ export default async function run(t) {
   });
 
   await t.step('Opening the example replaces the earlier copy and says so; the package of one’s own stays', async () => {
-    await openExample(page);
+    await openExample(t, page);
     await until(async () => (await notice.textContent()) === 'The example was updated. It replaces the earlier copy in your library.', 'the notice about the replaced copy');
     assert.equal(await notice.isVisible(), true);
     assert.match(await page.locator('[data-pres-storage]').textContent(), /Saved in this browser/);
@@ -139,7 +140,7 @@ export default async function run(t) {
 
   await t.step('Opening the example a second time changes nothing', async () => {
     const before = await rows(page);
-    await openExample(page);
+    await openExample(t, page);
     await until(async () => (await notice.textContent()) === 'This presentation is already in your library, so it was not added again.', 'the example to be recognised');
     await backToLibrary(page);
     assert.deepEqual(await rows(page), before);

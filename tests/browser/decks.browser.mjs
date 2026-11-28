@@ -301,6 +301,7 @@ export default async function run(t) {
     await page.locator('[data-open-presentations]').click();
     await page.locator('[data-pres-example]').click();
     const frame = await startDeck(page, '#app .slidev-layout');
+    await t.exampleDelivered(page);
     assert.equal(await page.locator('[data-pres-engine]').textContent(), 'Slidev');
     await frame.getByRole('heading', { name: /Phase makes\s*the difference/ }).waitFor({ timeout: 20_000 });
     await page.keyboard.press('ArrowRight');

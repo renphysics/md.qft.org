@@ -63,6 +63,8 @@ export default async function run(t) {
     await page.locator('[data-pres-start-button]').waitFor({ state: 'visible', timeout: 30_000 });
     assert.match(await page.locator('[data-pres-title]').textContent(), /Quantum interference/);
     assert.doesNotMatch(page.url(), /presentation=/);
+    // On GitHub's runner the browser called this download aborted although the example had opened (see SuiteContext in harness.mjs).
+    await t.exampleDelivered(page);
     await context.close();
   });
 

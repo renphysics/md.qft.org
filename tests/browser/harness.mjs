@@ -4,6 +4,8 @@
  * `async function (t)`; `run.mjs` discovers and runs every suite against one
  * server for the production build (./dist, or BASE_URL) and one browser.
  */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -110,6 +112,35 @@ export async function startPreview() {
   return server;
 }
 
+/** In the page: the SHA-256 of every archive that the presentation library has saved in this browser. */
+async function savedArchiveDigests() {
+  const name = (await indexedDB.databases()).map(entry => entry.name).find(entry => entry?.startsWith('qft-presentations'));
+  if (!name) return [];
+  const db = await new Promise((resolve, reject) => {
+    const request = indexedDB.open(name);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    if (!db.objectStoreNames.contains('archives')) return [];
+    const entries = await new Promise((resolve, reject) => {
+      const transaction = db.transaction('archives');
+      const all = transaction.objectStore('archives').getAll();
+      transaction.oncomplete = () => resolve(all.result);
+      transaction.onerror = () => reject(transaction.error);
+    });
+    const digests = [];
+    for (const entry of entries) {
+      const bytes = entry.archive instanceof Blob ? await entry.archive.arrayBuffer() : entry.archive;
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      digests.push([...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join(''));
+    }
+    return digests;
+  } finally {
+    db.close();
+  }
+}
+
 /** For the record of a failed request: the status of its response, the length the server announced, and the bytes the browser still has. */
 async function describeResponse(request) {
   try {
@@ -143,6 +174,12 @@ async function describeResponse(request) {
  * exported file, hands the proof to `setAsideDelivered()`: such a report is
  * then listed in `deliveredDespiteAbort` and does not fail the suite. Any
  * other failed request still does.
+ *
+ * The same report came for the site's Slidev example (1.6 MB) once its
+ * download was read piece by piece, as the fonts are: the runner's browser
+ * (Chromium 151) called the fetch aborted in a step in which the example
+ * had opened and was saved. `exampleDelivered()` is the proof for it: the
+ * archive that the library saved has the bytes of the file on the server.
  */
 export class SuiteContext {
   constructor({ browser, baseUrl, artifacts, name }) {
@@ -155,6 +192,7 @@ export class SuiteContext {
     this.consoleErrors = [];
     this.failedRequests = [];
     this.deliveredDespiteAbort = [];
+    this.deliveredProofs = [];
     this.externalRequests = [];
     this.currentStep = undefined;
     this.observedPages = [];
@@ -187,14 +225,31 @@ export class SuiteContext {
   /**
    * Set aside the browser's reports that a fetch was aborted, for files that
    * the page is known to have received in full: `delivered(url)` is the
-   * suite's proof. Returns the reports that were set aside.
+   * suite's proof. It holds for the rest of the suite, because such a report
+   * can also come later. Returns the reports that were set aside now.
    */
   setAsideDelivered(delivered) {
+    this.deliveredProofs.push(delivered);
     const aside = this.failedRequests.filter(request => request.error === 'net::ERR_ABORTED' && request.resource === 'fetch' && delivered(request.url));
     // In place: a suite may hold on to the list.
     this.failedRequests.splice(0, this.failedRequests.length, ...this.failedRequests.filter(request => !aside.includes(request)));
     this.deliveredDespiteAbort.push(...aside);
     return aside;
+  }
+
+  /**
+   * Proof that the site's own Slidev example reached this page in full: an
+   * archive that the library saved in the browser has the SHA-256 of the
+   * file on the server. Waits for the example to be saved, and then sets
+   * aside a report that its download was aborted (see the class comment).
+   */
+  async exampleDelivered(page) {
+    const url = new URL('slidev/interactive-physics.zip', this.baseUrl).href;
+    const answer = await fetch(url);
+    assert.equal(answer.status, 200, url);
+    const served = createHash('sha256').update(Buffer.from(await answer.arrayBuffer())).digest('hex');
+    await until(async () => (await page.evaluate(savedArchiveDigests)).includes(served), 'the example to be saved with the bytes of the file on the server', 20_000);
+    return this.setAsideDelivered(requested => requested === url);
   }
 
   observe(page) {
@@ -214,7 +269,8 @@ export class SuiteContext {
       if (error === 'csp' && this.allowedBlockedRequests.some(pattern => pattern.test(request.url()))) return;
       // Enough to tell from the results alone where a failure came from.
       const record = { url: request.url(), error, step: this.currentStep, resource: request.resourceType(), method: request.method(), page: page.url() };
-      this.failedRequests.push(record);
+      const delivered = error === 'net::ERR_ABORTED' && record.resource === 'fetch' && this.deliveredProofs.some(proof => proof(record.url));
+      (delivered ? this.deliveredDespiteAbort : this.failedRequests).push(record);
       // Whether the page had an answer, and how much of it the browser can still hand over.
       void describeResponse(request).then(details => Object.assign(record, details));
     });
