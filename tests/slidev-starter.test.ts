@@ -171,13 +171,18 @@ test('the history of the example includes a merged branch whose ZIP the merge di
  * whole history: `fetch-depth: 0` among the inputs of that step, and nowhere
  * else. Read from the text: the step's lines are the list item that holds
  * the `uses:` line, and its inputs are the lines indented deeper than its
- * `with:` (or a mapping on the `with:` line itself).
+ * `with:` (or a mapping on the `with:` line itself). A workflow with more
+ * than one checkout step is not accepted: the text does not say which of
+ * them the tests run on (another repository, another job). The plain ways
+ * of writing the step are read; a rarer one that GitHub would accept (a
+ * quoted key, an expression for the number) fails here and is to be written plainly.
  */
 function checkoutFetchesAll(workflow: string): boolean {
   const lines = workflow.split('\n').map((line) => line.replace(/\s+$/, ''));
   const indent = (line: string) => line.length - line.trimStart().length;
-  const uses = lines.findIndex((line) => /^\s*(?:-\s+)?uses:\s*['"]?actions\/checkout@/.test(line));
-  if (uses < 0) return false;
+  const checkout = /^\s*(?:-\s+)?uses:\s*['"]?actions\/checkout@/;
+  if (lines.filter((line) => checkout.test(line)).length !== 1) return false;
+  const uses = lines.findIndex((line) => checkout.test(line));
   // The list item that holds the uses line: back to its dash, on to the next line that is not deeper than the dash.
   let start = uses;
   while (start > 0 && !/^\s*-\s/.test(lines[start])) start -= 1;
@@ -214,6 +219,11 @@ test('the Check workflow fetches the whole history, so that every version of the
   }
   const elsewhere = step('        with:\n          persist-credentials: false\n').replace('          node-version: 24\n', '          node-version: 24\n          fetch-depth: 0\n      - run: |\n          echo "fetch-depth: 0"\n');
   assert.equal(checkoutFetchesAll(elsewhere), false, 'the setting in another step, or in a script, does not count');
+  // Two checkout steps: another repository in full before a shallow one of this repository, or a second job with a shallow one.
+  const full = '        with:\n          fetch-depth: 0\n';
+  const other = step(full).replace('      - name: Set up Node\n', '      - name: Check out this repository\n        uses: actions/checkout@abc\n      - name: Set up Node\n');
+  assert.equal(checkoutFetchesAll(other), false, 'a second checkout step, which may be the shallow one the tests run on');
+  assert.equal(checkoutFetchesAll(`${step(full)}  test:\n    steps:\n      - uses: actions/checkout@abc\n      - run: npm test\n`), false, 'a second job with a checkout of its own');
 });
 
 /** A text as a regular expression that matches exactly that text. */

@@ -16,7 +16,7 @@ Built with Astro, CodeMirror, markdown-it, KaTeX, and reveal.js. The application
 - Search saved document titles and text.
 - Choose **Clean**, **Study Notes**, or **Academic** presentation for PDF and HTML. Adjust paper size, orientation, margins, text size, spacing, optional author, contents, and major-section page breaks.
 - Write in a CodeMirror editor with line numbers, undo/redo, find and replace, and adjustable text size. Switch between split view, editor, and preview; resize the panes and toggle synchronized scrolling.
-- Use inline and display mathematics with `$…$`, `$$…$$`, `\(…\)`, and `\[…\]`. A comma, a full stop or a closing bracket written directly after an inline formula stays on the formula's line, and an opening bracket before it too, wherever they fit on that line together.
+- Use inline and display mathematics with `$…$`, `$$…$$`, `\(…\)`, and `\[…\]`. A comma, a full stop or a closing bracket written directly after an inline formula stays on the formula's line, and an opening bracket stays with the formula that follows it, where the line has room for them.
 - Insert PNG, JPEG, WebP, and GIF pictures through **Insert image**, clipboard paste, or drag and drop. Pictures save with the draft without filling its Markdown with base64 text.
 - Switch between **Document** and **Slides** without adding another toolbar. Use `---` slide breaks, Paper/Midnight/Academic themes, 16:9 or 4:3 proportions, and fullscreen **Present** playback.
 - Insert interactive wave-packet, Bloch-sphere, effective-potential, and interference demonstrations, or add a self-contained HTML/CSS/JavaScript demo. Run each explicitly inside an isolated frame.
@@ -287,8 +287,12 @@ files, so a crafted file cannot freeze the page.
   jumping to a slide lists its search result even when nothing is typed, and
   since fuse.js 7.3.0 of April 2026 that result is every slide; Slidev
   52.14.2 lists nothing until something is typed). A build that names no
-  release, or names it in a form the site does not accept, gets a note that
-  the site could not tell which Slidev version made it.
+  release (Slidev older than 0.49 names none), or names it in a form the
+  site does not accept, gets a note that the site could not tell which
+  Slidev version made it, with what to ask your AI assistant for if
+  something is wrong when it plays; when that is the only warning, the
+  report for AI asks for no change unless the presentation does not play
+  as it should.
 
 ### While it plays
 
@@ -538,8 +542,9 @@ earlier versions from the library. They are known by their content, not by
 their name (the list is in `src/lib/slidev-example-versions.ts`). A
 presentation of your own stays, even with the same file name and title. A
 starter ZIP that you downloaded from this site and opened here without
-changing it counts as a copy of the example, so its earlier versions are
-removed too. The example comes from the website each time it is opened (the
+changing it counts as a copy of the example: when you open the example, an
+earlier version of it is removed too (opening a newer starter ZIP as a file
+removes nothing). The example comes from the website each time it is opened (the
 browser asks the server whether its copy is still current), so opening it
 needs a connection. The download is given up only when nothing has arrived
 for 30 seconds, so a slow connection still gets it. When it is given up, the

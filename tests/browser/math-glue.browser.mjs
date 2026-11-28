@@ -99,8 +99,18 @@ function sweep({ paragraphs: selector, sizer, widths, cases, match }) {
       const katex = [...keep.childNodes].findIndex((node) => node.nodeType === 1 && node.classList.contains('katex'));
       if (katex < 0 || katex !== keep.childNodes.length - 1) found.markup.push(`${cases[index].name}: something after the formula in a kept span`);
     }
-    // Two elements that do not wrap never stand side by side in one formula: Firefox does not break between them.
-    if (p.querySelector('.math-keep + .katex[style*="nowrap"]')) found.markup.push(`${cases[index].name}: two elements that do not wrap stand side by side`);
+    // A kept span holds, before its formula, exactly the mark or the digit that touches the formula: not the word before it.
+    const kept = [...p.querySelectorAll('.math-keep')].map((keep) => [...keep.childNodes].filter((node) => node.nodeType === 3).map((node) => node.data).join(''));
+    const expectedKept = cases[index].keepBefore ? [cases[index].before.slice(-1)] : [];
+    if (JSON.stringify(kept) !== JSON.stringify(expectedKept)) found.markup.push(`${cases[index].name}: kept before the formula ${JSON.stringify(kept)}, not ${JSON.stringify(expectedKept)}`);
+    // Two elements that do not wrap never stand side by side in one formula, as Firefox does not break between them:
+    // after a kept span comes text, or a part that wraps, or a <wbr>. An element without text between them changes nothing.
+    for (const keep of p.querySelectorAll('.math-keep')) {
+      let next = keep.nextSibling;
+      let breakable = false;
+      while (next && next.nodeType === 1 && !next.classList.contains('katex')) { breakable ||= next.localName === 'wbr'; next = next.nextSibling; }
+      if (next?.nodeType === 1 && getComputedStyle(next).whiteSpace === 'nowrap' && !breakable) found.markup.push(`${cases[index].name}: two elements that do not wrap stand side by side`);
+    }
     // The text after the formula is ordinary text; when it is kept, the last box's own KaTeX span does not wrap.
     const boxes = [...p.querySelectorAll('.katex-html > .katex-base')];
     const holder = boxes[boxes.length - 1].closest('.katex');

@@ -28,10 +28,12 @@
  * that does not wrap; text before the box inside such a span does not disturb
  * the search. Kept are the opening marks that touch the formula (brackets,
  * ¿ ¡, quotation marks, a no-break space; the 16 nearest). The word before
- * them is not kept: no line breaks between a letter and such a mark anyway,
- * and a kept word could not be broken where it does not fit. Where a letter
- * or digit touches the formula instead, as the 2 in 2π, that run of Latin,
- * Greek or Cyrillic letters or digits is kept, when it is at most 16
+ * them is not kept: a kept word could not be broken where it does not fit.
+ * (A line seldom ends between a letter and such a mark anyway: only before
+ * a full-width bracket, or where the page must break a word that is too
+ * long. The mark then goes to the next line with the formula.) Where a
+ * letter or digit touches the formula instead, as the 2 in 2π, that run of
+ * Latin, Greek or Cyrillic letters or digits is kept, when it is at most 16
  * characters.
  *
  * A formula of one box is kept whole; the boxes between the first and the
@@ -53,12 +55,22 @@
  *   mark after it; for a formula of one box also the mark kept before it,
  *   and the word that no browser parts from that mark), the mark after can
  *   still go to the next line, as before.
- * - Before a formula the kept text and the first box cannot be parted: a
- *   first box that nearly fills its line sticks out by the width of the kept
- *   text.
- * - A mark that is held adds its width to the narrowest its box can be. A
- *   table that is squeezed below its narrowest width can stick out by that
- *   much more.
+ * - Before a formula the kept text and the first box are one piece that is
+ *   not broken. A first box that nearly fills its line sticks out by the
+ *   width of the kept text (in Firefox also by the last letter of a word
+ *   that touches a kept mark), and a kept word of up to 16 letters is not
+ *   broken where the page would otherwise break it.
+ * - A mark that is held adds its width to the narrowest its box can be, and
+ *   a word that touches a kept opening mark stands in one piece with the
+ *   mark and the first box. A table column cannot become narrower than
+ *   that, so a table that is squeezed can stick out by that much more.
+ * - Formulas with nothing between them but a no-break space or a quotation
+ *   mark stay together, as words joined that way do. A long row of them has
+ *   no place where a line may end: Chromium breaks it only where it must,
+ *   in Firefox it sticks out, and a table column cannot become narrower
+ *   than the whole row.
+ * - In slides, the text that Reveal.js keeps for screen readers has a space
+ *   between a word and a kept opening mark ("f (" for "f(").
  * - Safari was not tested.
  */
 
