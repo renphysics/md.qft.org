@@ -4,29 +4,39 @@
  * KaTeX draws an inline formula as a row of boxes (one per stretch between
  * relations and operators, each an inline-block), and Chromium allows a line
  * break before and after each box whatever character stands beside it, so a
- * comma could start a line and an opening bracket could end one.
+ * comma could start a line and an opening bracket could end one. Firefox has
+ * the same fault.
  *
  * After a formula: the break right after a box is decided by the white-space
  * of the box's parent. When the text after a formula begins with a character
  * that belongs to it, the last box therefore goes into a KaTeX span of its own
  * that does not wrap, and the text stays outside, as ordinary text. Measured
- * in Chromium 158, this holds closing punctuation (, . ; : ! ? ) ] }),
- * quotation marks, a no-break space, / and full-width closers, but not a
- * hyphen, a dash, …, %, °, letters or digits; in Firefox 159 it holds any
- * character. The text is not wrapped with the box: Chromium's search
- * (window.find and the search bar) does not find a phrase that starts in text
- * after an inline-block inside an element and goes on outside it, so
- * ", then" or "-th term" could not be found.
+ * in Firefox 159, this holds every such character. Measured in Chromium 158,
+ * it holds , . ; : ! ? ) ] } and /, the quotation marks ' " ‘ ’ “ ” « » ‹ ›,
+ * a no-break space, a no-break hyphen, a combining mark and the full-width
+ * closers except ： and ；. It does not hold a hyphen, a dash, …, %, ‰, °, ′,
+ * ″, a letter, a digit, the low quotation marks ‚ and „, or the full-width
+ * ： and ；: before these Chromium can still break, as before this work. The
+ * text is not wrapped with the box: Chromium's search (window.find and the
+ * search bar) does not find a phrase that starts in text after an
+ * inline-block inside an element and goes on outside it, so ", then" or
+ * "-th term" could not be found.
  *
  * Before a formula: a nowrap parent does nothing in Chromium for the text
- * before a box, so the kept text (opening punctuation, quotation marks, a
- * no-break space and a directly attached run of Latin, Greek or Cyrillic
- * letters or digits, as the 2 in 2π; at most 16 characters) and the first box
- * go together into a span that does not wrap. Text before the box inside such
- * a span does not disturb the search. A formula of one box is kept whole; the
- * boxes between the first and the last wrap as before. A formula with a line
- * break of its own (written with \\) has parts that are not boxes: only a box
- * is ever moved, and such a formula is never kept whole, so it still wraps.
+ * before a box, so the kept text and the first box go together into a span
+ * that does not wrap; text before the box inside such a span does not disturb
+ * the search. Kept are the opening marks that touch the formula (brackets,
+ * ¿ ¡, quotation marks, a no-break space; the 16 nearest). The word before
+ * them is not kept: no line breaks between a letter and such a mark anyway,
+ * and a kept word could not be broken where it does not fit. Where a letter
+ * or digit touches the formula instead, as the 2 in 2π, that run of Latin,
+ * Greek or Cyrillic letters or digits is kept, when it is at most 16
+ * characters.
+ *
+ * A formula of one box is kept whole; the boxes between the first and the
+ * last wrap as before. A formula with a line break of its own (written with
+ * \\) has parts that are not boxes: only a box is ever moved, and such a
+ * formula is never kept whole, so it still wraps.
  *
  * Which quotation mark opens and which closes differs between languages (“x”
  * in English, „x“ in German, »x« in Danish), so a mark that touches a formula
@@ -34,19 +44,23 @@
  * it is normal there. A full-width comma is kept.
  *
  * What is not achieved:
- * - In Chromium a hyphen, letters, digits, %, °, … or – written directly
- *   after a formula ("$n$-th", "$20$°C") can still go to the next line, as
- *   before this work; in Firefox they stay. Holding them in Chromium needs a
- *   span around the text, and that span hides it from Chromium's search.
- * - When a formula's last box and the mark after it do not fit on one line
- *   together, the mark can still go to the next line, as before.
+ * - In Chromium the characters named above ("$n$-th", "$20$°C") can still go
+ *   to the next line after a formula; in Firefox they stay. Holding them in
+ *   Chromium needs a span around the text, and that span hides it from
+ *   Chromium's search.
+ * - When what is kept does not fit on one line (the text kept before a
+ *   formula of one box, the box, and the mark after it; or the last box and
+ *   its mark), the mark after can still go to the next line, as before.
  * - Before a formula the kept text and the first box cannot be parted: a
  *   first box that nearly fills its line sticks out by the width of the kept
  *   text.
+ * - A mark that is held adds its width to the narrowest its box can be. A
+ *   table that is squeezed below its narrowest width can stick out by that
+ *   much more.
  * - Safari was not tested.
  */
 
-/** A kept run before a formula that is longer than this, in characters (code points), keeps only its punctuation. */
+/** The most characters (code points) that are kept before a formula: a longer run of letters or digits is not kept at all. */
 export const KEEP_LIMIT = 16;
 
 const WORD = String.raw`\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Nd}\p{M}`;
@@ -58,9 +72,9 @@ const CLOSERS = String.raw`,.;:!?%)\]}\-\/‐‑–…‰°′″` + QUOTES
 const OPENERS = String.raw`(\[{¿¡` + QUOTES
   + String.raw`（［｛〈《「『【〔〖` + SPACE;
 const AFTER = new RegExp(`^[${CLOSERS}${WORD}]`, 'u');
-const BEFORE = new RegExp(`[${OPENERS}${WORD}]+$`, 'u');
-const BEFORE_PUNCTUATION = new RegExp(`[${OPENERS}]+$`, 'u');
-const MARKS = /^\p{M}+/u;
+const BEFORE_MARKS = new RegExp(`[${OPENERS}]+$`, 'u');
+const BEFORE_WORD = new RegExp(`[${WORD}]+$`, 'u');
+const COMBINING = /^\p{M}+/u;
 
 /** Whether the text after a formula begins with a character that belongs to the formula. */
 export function keepsAfter(text: string): boolean {
@@ -73,13 +87,19 @@ function lastCodePoints(text: string, count: number): string {
   return Array.from(text.slice(-2 * count)).slice(-count).join('');
 }
 
-/** The characters at the end of the text before a formula that stay with it. */
+/**
+ * The characters at the end of the text before a formula that stay with it:
+ * the opening marks that touch the formula, or else the letters or digits
+ * that touch it.
+ */
 export function leadingKeep(text: string): string {
   const tail = lastCodePoints(text, KEEP_LIMIT + 1);
-  let run = BEFORE.exec(tail)?.[0] ?? '';
-  if (Array.from(run).length > KEEP_LIMIT) run = lastCodePoints(BEFORE_PUNCTUATION.exec(tail)?.[0] ?? '', KEEP_LIMIT);
+  const marks = BEFORE_MARKS.exec(tail)?.[0];
+  if (marks) return lastCodePoints(marks, KEEP_LIMIT);
+  const word = BEFORE_WORD.exec(tail)?.[0] ?? '';
+  if (Array.from(word).length > KEEP_LIMIT) return '';
   // A combining mark whose base letter stays outside (the vowel sign of कि) is not kept without it.
-  return run.replace(MARKS, '');
+  return word.replace(COMBINING, '');
 }
 
 /** The same escaping as markdown-it gives a text token. */
@@ -163,7 +183,11 @@ export function keepWithMath(leading: string, html: string, holdEnd: boolean): s
   // The MathML is what a screen reader reads and what comes first when the
   // formula is copied: it stays once, with the first part of the formula.
   const head = first ? `${KEEP}${before}${KATEX_KEPT}${mathml}${HTML_OPEN}${first}${CLOSE}</span>` : before;
-  const middle = parts.length ? `${KATEX_OPEN}${first ? '' : mathml}${HTML_OPEN}${parts.join('')}${CLOSE}` : '';
+  // Nothing is left between the two only when a formula of two boxes has both
+  // of them kept. Firefox does not break between two elements that both do
+  // not wrap, so such a formula could not wrap at all: a <wbr> says that a
+  // line may break between the two boxes, as it could before.
+  const middle = parts.length ? `${KATEX_OPEN}${first ? '' : mathml}${HTML_OPEN}${parts.join('')}${CLOSE}` : '<wbr>';
   const tail = last ? `${KATEX_KEPT}${HTML_OPEN}${last}${CLOSE}` : '';
   return `${head}${middle}${tail}`;
 }

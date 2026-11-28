@@ -20,12 +20,14 @@ export const title = 'Text beside inline formulas';
 
 // [name, text before, formula, text after, what happens to the text after]
 // 'held': the last box does not wrap, and Chromium 158 was measured not to
-// break before such a character after it (closing punctuation, quotation
-// marks, a no-break space, /, full-width closers). 'loose': the last box does not
-// wrap either, which holds the text in Firefox, but Chromium may still break
-// before a hyphen, a letter, a digit, % or °, as it did before (see
-// math-glue.ts). false: the text after is not kept. The text before is kept
-// when it ends in an opening mark or a digit.
+// break before such a character after it (, . ; : ! ? ) ] } and /, the
+// quotation marks ' " ‘ ’ “ ” « » ‹ ›, a no-break space, the full-width
+// closers except ： and ；). 'loose': the last box does not wrap either,
+// which holds the text in Firefox, but Chromium may still break before a
+// hyphen, a letter, a digit, % or °, the low quotation marks ‚ and „, and
+// the full-width ： and ；, as it did before (see math-glue.ts). false: the
+// text after is not kept. The text before is kept when it ends in an opening
+// mark or a digit.
 const CASES = [
   ['first example', 'If a quantity $N(t)$ grows at a constant proportional rate ', 'r', ', then', 'held'],
   ['full stop', 'the solution is ', 'N(t)=N_0e^{rt}', '. Positive values give growth', 'held'],
@@ -61,6 +63,11 @@ const CASES = [
   ['Danish quotes', 'og derfor skriver vi formlen »', 'x', '» i resten af denne tekst', 'held'],
   ['no-break space', 'the length of the rod is then about ', '20', ' m in this simple model', 'held'],
   ['slash', 'the ratio of the two values is then ', 'a', '/b in the units we use', 'held'],
+  // Kept by the renderer, held by Firefox, not by Chromium.
+  ['full-width colon', '其中我们把这个量记作', 'x', '：它是一个实数变量并且随时间变化', 'loose'],
+  ['low quotation mark', 'der Wert der Energie ist hier dann ', 'E', '„ und so geht der Satz weiter', 'loose'],
+  // The word before an opening bracket is not kept; the bracket is.
+  ['word and bracket', 'we then take the value of the function f(', 'x', ') at this point of the line', 'held'],
 ];
 const SOURCE = `# Text beside formulas\n\n${CASES.map(([, before, tex, after]) => `${before}${tex.startsWith('\\(') ? tex : `$${tex}$`}${after}`).join('\n\n')}\n`;
 // The first case has a formula of its own, of one box, before the one that is measured.
@@ -92,6 +99,8 @@ function sweep({ paragraphs: selector, sizer, widths, cases, match }) {
       const katex = [...keep.childNodes].findIndex((node) => node.nodeType === 1 && node.classList.contains('katex'));
       if (katex < 0 || katex !== keep.childNodes.length - 1) found.markup.push(`${cases[index].name}: something after the formula in a kept span`);
     }
+    // Two elements that do not wrap never stand side by side in one formula: Firefox does not break between them.
+    if (p.querySelector('.math-keep + .katex[style*="nowrap"]')) found.markup.push(`${cases[index].name}: two elements that do not wrap stand side by side`);
     // The text after the formula is ordinary text; when it is kept, the last box's own KaTeX span does not wrap.
     const boxes = [...p.querySelectorAll('.katex-html > .katex-base')];
     const holder = boxes[boxes.length - 1].closest('.katex');
@@ -201,14 +210,17 @@ export default async function run(t) {
   await context.addInitScript(() => { window.print = () => {}; });
   let preview;
 
-  await t.step('In the first example, in the Split view of a window of 1280 by 880, the comma after r stays on the line of r', async () => {
+  await t.step('In the first example, in the Split view of a window of 1280 by 880, the comma after r stays on the line of r, also at 401 widths of that sentence', async () => {
     await t.openWorkspace(page, '?example=study-notes');
     const sentence = page.locator('[data-preview] p', { hasText: 'If a quantity' });
     await sentence.locator('.katex').first().waitFor();
     await page.evaluate(() => document.fonts.ready);
-    // This is the width at which the comma used to start a line.
+    // This is the width at which the comma used to start a line with the fonts of the development machine.
     const found = await page.evaluate(sweep, { paragraphs: '[data-preview] p', match: 'If a quantity', sizer: null, widths: [null], cases: [MEASURED[0]] });
     assertKept(found, 'first example');
+    // With other fonts the line ends elsewhere: every width of the sentence is tried, so the place is passed whatever the fonts are.
+    const swept = await page.evaluate(sweep, { paragraphs: '[data-preview] p', match: 'If a quantity', sizer: null, widths: range(640, 240, 1), cases: [MEASURED[0]] });
+    assertKept(swept, 'first example, 401 widths');
     assert.equal(await sentence.locator('.math-keep').count(), 0, 'the comma is ordinary text, in no kept span');
     assert.equal(await sentence.locator('.katex').last().evaluate((katex) => getComputedStyle(katex).whiteSpace), 'nowrap', 'the formula r does not wrap');
   });

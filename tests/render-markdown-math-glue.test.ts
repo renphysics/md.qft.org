@@ -53,6 +53,8 @@ function outsideFormulas(html: string): string {
       if (!out.endsWith('\u0000')) out += '\u0000';
       continue;
     }
+    // The break opportunity between two kept boxes of one formula belongs to the formula.
+    if (part === '<wbr>' && out.endsWith('\u0000')) continue;
     if (part === KEEP) { open.push(true); continue; }
     if (closing && part === '</span>' && open.length && open[open.length - 1]) { open.pop(); continue; }
     if (tag && !closing && !voidTag && /^<span\b/.test(part)) open.push(false);
@@ -109,8 +111,9 @@ test('a formula of one box with a bracket before it and a bracket and comma afte
   const x = formula('x');
   assert.equal(paragraph(renderMarkdown('so ($x$), done').html), `so ${KEEP}(${nowrap(x)}</span>), done`);
   const two = split(formula('E=mc^2'));
+  // Two boxes, both kept: the <wbr> lets a line break between them (Firefox would not break there otherwise).
   assert.equal(paragraph(renderMarkdown('or ($E=mc^2$).').html),
-    `or ${KEEP}(${KATEX_KEPT}${two.mathml}${HTML_OPEN}${two.boxes[0]}</span></span></span>${KATEX_KEPT}${HTML_OPEN}${two.boxes[1]}</span></span>).`);
+    `or ${KEEP}(${KATEX_KEPT}${two.mathml}${HTML_OPEN}${two.boxes[0]}</span></span></span><wbr>${KATEX_KEPT}${HTML_OPEN}${two.boxes[1]}</span></span>).`);
 });
 
 test('a formula followed by a space, by a Chinese character or by text at the end is left as it is', () => {
@@ -226,7 +229,8 @@ test('text between two formulas: the formula before it holds its last box, the o
   const y = formula('y');
   assert.equal(paragraph(renderMarkdown('$x$) and ($y$').html), `${nowrap(x)}) and ${KEEP}(${nowrap(y)}</span>`);
   assert.equal(paragraph(renderMarkdown('$x$/$y$').html), `${nowrap(x)}/${y}`);
-  assert.equal(paragraph(renderMarkdown(String.raw`$x$(a\(y\)`).html), `${x}${KEEP}(a${nowrap(y)}</span>`, 'the text after x begins with a bracket, which x does not hold');
+  assert.equal(paragraph(renderMarkdown(String.raw`$x$(a\(y\)`).html), `${x}(${KEEP}a${nowrap(y)}</span>`, 'the text after x begins with a bracket, which x does not hold; y keeps the letter that touches it');
+  assert.equal(paragraph(renderMarkdown('with f($x$) here').html), `with f${KEEP}(${nowrap(x)}</span>) here`, 'the bracket is kept, the word before it is not');
   assert.equal(paragraph(renderMarkdown(String.raw`$x$-2\(y\)`).html), `${nowrap(x)}-${KEEP}2${nowrap(y)}</span>`);
 });
 

@@ -37,10 +37,21 @@ test('nothing is held after a formula when a space, a Chinese character or a mar
   }
 });
 
-test('the text before a formula keeps its opening punctuation and attached letters or digits', () => {
+test('the text before a formula keeps the opening marks that touch it, or else the letters or digits that touch it', () => {
   const cases: [string, string][] = [
     ['the population is doubled every time (', '('],
     ['one full turn is an angle of 2', '2'],
+    // The word before an opening mark is not kept: no line breaks between a letter and the mark anyway,
+    // and kept with the formula the word could not be broken where it does not fit.
+    ['the function f(', '('],
+    ['ein Gleichgewichts(', '('],
+    ['sin(', '('],
+    ['he wrote x“', '“'],
+    ['about 5\u00a0', '\u00a0'],
+    ['2(', '('],
+    // A digit that touches the formula is kept; the bracket before it cannot be parted from the digit anyway.
+    ['a turn of (2', '2'],
+    ['the wave ψ', 'ψ'],
     ['the famous and short relation (', '('],
     ['quoted “', '“'],
     ['German „', '„'],
@@ -60,12 +71,13 @@ test('the text before a formula keeps its opening punctuation and attached lette
   for (const text of ['at a constant rate ', '', '其中我们把这个量记作', 'end.', 'x)', 'value:']) assert.equal(leadingKeep(text), '', JSON.stringify(text));
 });
 
-test('a kept run before a formula is at most 16 characters; beyond that only the brackets beside the formula stay', () => {
+test('at most 16 characters are kept before a formula: a longer run of letters is not kept, and of many opening marks the 16 nearest', () => {
   assert.equal(KEEP_LIMIT, 16);
-  assert.equal(leadingKeep('x (abcdefghijklmno'), '(abcdefghijklmno', 'exactly 16 is kept');
-  assert.equal(leadingKeep('x (abcdefghijklmnop'), '', 'a run of 17 that ends in a letter keeps nothing');
+  assert.equal(leadingKeep('x abcdefghijklmnop'), 'abcdefghijklmnop', 'a run of exactly 16 letters is kept');
+  assert.equal(leadingKeep('x (abcdefghijklmnop'), 'abcdefghijklmnop', 'the bracket before the letters is not part of the run');
+  assert.equal(leadingKeep('x abcdefghijklmnopq'), '', 'a run of 17 letters is not kept');
   assert.equal(leadingKeep('x (Superlongwordindeed'), '', 'the bracket of a long word is not beside the formula');
-  assert.equal(leadingKeep(`x ${'y'.repeat(20)}((`), '((', 'a long run keeps the brackets beside the formula');
+  assert.equal(leadingKeep(`x ${'y'.repeat(20)}((`), '((', 'the brackets beside the formula, without the word before them');
   assert.equal(leadingKeep('Understandingexponential'), '');
   assert.equal(leadingKeep('('.repeat(30)), '('.repeat(16));
   // A run of mixed brackets longer than the limit keeps the 16 nearest the formula, not the first 16.
@@ -78,8 +90,8 @@ test('the limit before a formula counts characters, not UTF-16 code units, and n
   assert.equal(digit.length, 2);
   assert.equal(leadingKeep(`x ${digit.repeat(9)}`), digit.repeat(9), 'nine such digits are 18 code units but 9 characters');
   assert.equal(leadingKeep(`x ${digit.repeat(16)}`), digit.repeat(16), 'exactly 16 characters');
-  assert.equal(leadingKeep(`x ${digit.repeat(17)}`), '', '17 characters, no punctuation: nothing');
-  assert.equal(leadingKeep(`x ${digit.repeat(20)}(`), '(', 'a long run keeps only its bracket');
+  assert.equal(leadingKeep(`x ${digit.repeat(17)}`), '', '17 characters: nothing');
+  assert.equal(leadingKeep(`x ${digit.repeat(20)}(`), '(', 'the bracket alone, whatever stands before it');
   for (let n = 0; n < 40; n += 1) {
     for (const text of [digit.repeat(n), `(${digit.repeat(n)}`, `${'('.repeat(n)}${digit}`, `a${digit.repeat(n)}(`]) {
       const kept = leadingKeep(text);
@@ -125,9 +137,42 @@ test('text before a formula goes with its first box into a span that does not wr
     `${KEEP}(${KATEX_KEPT}${mathml}${HTML_OPEN}${boxes[0]}</span></span></span><span class="katex">${HTML_OPEN}${boxes[1]}</span></span>${KATEX_KEPT}${HTML_OPEN}${boxes[2]}</span></span>`);
   const two = typeset('E=mc^2');
   const parts = pieces(two);
+  // Firefox does not break between two elements that both do not wrap: without the <wbr>, (E=mc²) could not wrap at all.
   assert.equal(keepWithMath('(', two, true),
-    `${KEEP}(${KATEX_KEPT}${parts.mathml}${HTML_OPEN}${parts.boxes[0]}</span></span></span>${KATEX_KEPT}${HTML_OPEN}${parts.boxes[1]}</span></span>`,
-    'two boxes with kept text on both sides: nothing empty is left between them');
+    `${KEEP}(${KATEX_KEPT}${parts.mathml}${HTML_OPEN}${parts.boxes[0]}</span></span></span><wbr>${KATEX_KEPT}${HTML_OPEN}${parts.boxes[1]}</span></span>`,
+    'two boxes with kept text on both sides: a line may still break between them');
+  assert.doesNotMatch(keepWithMath('(', two, false), /<wbr>/, 'the second box wraps by itself when it is not held');
+  assert.doesNotMatch(keepWithMath('', two, true), /<wbr>/, 'and so does the first when nothing is kept before it');
+  assert.doesNotMatch(keepWithMath('(', html, true), /<wbr>/, 'three boxes have a part between the two that wraps');
+});
+
+/** What stands side by side at the top of a piece of markup: each element by its opening tag, each text as it is. */
+function siblings(markup: string): string[] {
+  const top: string[] = [];
+  let depth = 0;
+  for (const part of markup.match(/<[^>]*>|[^<]+/g) ?? []) {
+    if (part.startsWith('</')) { depth -= 1; continue; }
+    if (depth === 0) top.push(part);
+    if (part.startsWith('<') && !/\/>$/.test(part) && !/^<(?:br|img|hr|input|wbr|path|line)\b/i.test(part)) depth += 1;
+  }
+  return top;
+}
+
+test('two elements that do not wrap never stand side by side inside one formula', () => {
+  const fixed = (tag: string | undefined) => !!tag && /^<span [^>]*style="white-space:nowrap"/.test(tag);
+  assert.deepEqual(siblings('<span class="a">x<b>y</b></span>z<wbr><span class="b"></span>'), ['<span class="a">', 'z', '<wbr>', '<span class="b">']);
+  let pairs = 0;
+  for (const tex of ['r', 'a+b', 'E=mc^2', 'a+b=c', '\\frac{a}{b}=\\frac{c}{d}', 'a+b\\\\ c+d', 'a=b=c=d', '\\sqrt{x}+1']) {
+    const html = typeset(tex);
+    for (const leading of ['', '(', '„', '2']) for (const hold of [false, true]) {
+      const top = siblings(keepWithMath(leading, html, hold));
+      for (let index = 1; index < top.length; index += 1) {
+        assert.ok(!(fixed(top[index - 1]) && fixed(top[index])), `${tex} ${JSON.stringify(leading)} ${hold}: ${top.join(' ')}`);
+      }
+      if (top.includes('<wbr>')) pairs += 1;
+    }
+  }
+  assert.ok(pairs >= 9, `${pairs} formulas of two boxes with both ends kept were among them`);
 });
 
 test('a formula of one box with a bracket on both sides: the wrapper holds the opening bracket and the whole formula, not the closing one', () => {
