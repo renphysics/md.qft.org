@@ -537,12 +537,14 @@ earlier versions from the library. They are known by their content, not by
 their name (the list is in `src/lib/slidev-example-versions.ts`). A
 presentation of your own stays, even with the same file name and title. A
 starter ZIP that you downloaded from this site and opened here unchanged is
-such a copy, so an earlier version of it is replaced too. The example is
-downloaded afresh each time, and the download is given up only when nothing
-has arrived for 30 seconds, so a slow connection still gets it. The library
-then says "The example could not be downloaded. Check the internet connection
-and try again.", or, when the website did not give the file, "The example
-could not be downloaded. Try again when the website is available." Opening
+such a copy, so an earlier version of it is replaced too. The example comes
+from the website each time it is opened (the browser asks the server whether
+its copy is still current), so opening it needs a connection. The download
+is given up only when nothing has arrived for 30 seconds, so a slow
+connection still gets it. The library then says "The example could not be
+downloaded. Check the internet connection and try again.", or, when the
+website did not give the file, "The example could not be downloaded. Try
+again when the website is available." Opening
 a saved Slidev build converts it again, which takes a few seconds. If a
 presentation cannot be saved, it stays in the library until you leave the page
 (at most five, 120 MB together); keep your original file. After the site is

@@ -13,10 +13,10 @@
  * in Chromium 158, this holds closing punctuation (, . ; : ! ? ) ] }),
  * quotation marks, a no-break space, / and full-width closers, but not a
  * hyphen, a dash, …, %, °, letters or digits; in Firefox 159 it holds any
- * character. The text is not wrapped
- * with the box: Chromium's search (window.find and the search bar) does not
- * find a phrase that starts in text after an inline-block inside an element
- * and goes on outside it, so ", then" or "-th term" could not be found.
+ * character. The text is not wrapped with the box: Chromium's search
+ * (window.find and the search bar) does not find a phrase that starts in text
+ * after an inline-block inside an element and goes on outside it, so
+ * ", then" or "-th term" could not be found.
  *
  * Before a formula: a nowrap parent does nothing in Chromium for the text
  * before a box, so the kept text (opening punctuation, quotation marks, a
