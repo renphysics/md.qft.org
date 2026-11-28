@@ -1,4 +1,5 @@
 import { siteConfig } from '../config/site';
+import { SLIDEV_PROMPT_RELEASE } from './slidev-prompt';
 
 export interface SiteFaq {
   readonly question: string;
@@ -49,7 +50,7 @@ export const siteFaqs: readonly SiteFaq[] = [
   },
   {
     question: 'How do I ask AI to create slides with pictures and interactive demos?',
-    answer: 'Choose Create with AI, pick a format, enter the class topic and teaching details, then copy the generated instructions into your AI assistant. Markdown gives a lesson ZIP that you edit in this workspace, with a starter ZIP as a working example; use Check lesson to find compatibility issues. Reveal.js works with any AI: it returns one index.html, and no starter is needed. Slidev needs an assistant that can run commands, or a computer with Node.js: it returns one ZIP of the Slidev project with its built dist folder, and its starter ZIP is an optional example. Open what the AI returns here and read the notes from the check; Copy report for AI helps the AI fix a presentation. The website itself does not upload a chapter or call an AI service. Run each demo and rehearse the presentation before class.',
+    answer: `Choose Create with AI, pick a format, enter the class topic and teaching details, then copy the generated instructions into your AI assistant. Markdown gives a lesson ZIP that you edit in this workspace, with a starter ZIP as a working example; use Check lesson to find compatibility issues. Reveal.js works with any AI: it returns one index.html, and no starter is needed. Slidev needs an assistant that can run commands, or a computer with Node.js. Its instructions ask for Slidev ${SLIDEV_PROMPT_RELEASE} or newer; it returns one ZIP of the Slidev project with its built dist folder, and its starter ZIP is an optional example. Open what the AI returns here and read the notes from the check; Copy report for AI helps the AI fix a presentation. The website itself does not upload a chapter or call an AI service. Run each demo and rehearse the presentation before class.`,
   },
   {
     question: 'Can I revise an AI lesson without losing its images and demo files?',
