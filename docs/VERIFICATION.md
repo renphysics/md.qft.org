@@ -1,5 +1,135 @@
 # Verification history
 
+## A Slidev release in the instructions, text beside formulas, and earlier copies of the example — 2026-11-28
+
+Three changes that came out of the verification in the next section, which the site's owner then asked for. Each was built by an implementer in a working copy of its own from a design settled first by measurement, merged, and then checked twice by verifiers who had not written it. The first check found one real mistake and several smaller faults; they are told here as they happened.
+
+### The instructions name a Slidev release, and an older build gets a note
+
+**What was wrong.** The Slidev instructions of **Create with AI** named no Slidev release. Of eight role-played assistants that received them, two wrote `"@slidev/cli": "^51.0.0"` (both among the four whose copy of the instructions was unaltered; see the next section). A deck built that way shows part of Slidev's own go-to dialog, a list of the slide titles, at the top right of every slide, on the site and also when its `dist/` folder is served alone.
+
+**The cause** is in Slidev, not in the site's conversion. Up to release 52.14.1 the go-to dialog shows the result of an empty search and is only moved out of view when it is closed. Since fuse.js 7.3.0 (4 April 2026) an empty search returns every item: 7.1.0 and 7.2.0 return none, 7.3.0 and 7.5.0 all of them. npm installs 7.5.0 for those Slidev releases today. Slidev 52.14.2 (5 April 2026) leaves the list empty for an empty search, and 52.16.0 also hides it with the dialog. The published packages were read for 0.49.29, 0.50.0, 51.0.0, 51.8.2, 52.0.0, 52.11.5 and 52.14.1 (no guard) and for 52.14.2, 52.15.0, 52.16.0, 52.20.1 and 53.1.0 (guarded).
+
+**Measured** on decks built on 2026-11-28 with a fresh `npm install` (stock three-slide decks, and for 52.20.1 the projects that the role-played assistants wrote):
+
+| Slidev release | List shows, `dist/` served alone | List shows on the site | Note from the check |
+| --- | --- | --- | --- |
+| 51.8.2 | Yes | Yes | Yes |
+| 52.0.0 | Yes | Yes | Yes |
+| 52.14.1 | Yes | Yes | Yes |
+| 52.14.2 | No | No | None |
+| 52.15.0 | No | No | None |
+| 52.20.1 | No | No | None |
+| 53.2.0 | No | No | None |
+
+**What changed.**
+
+- The instructions say: "package.json depends on @slidev/cli 52.14.2 or newer and @slidev/theme-default (or the theme slides.md names)."
+- Every Slidev build names its release in its `index.html` (`slidev:version`), which the site's detection already read. A build from a release older than 52.14.2 now gets one warning note in **Notes from the check** and in **Copy report for AI**, and still plays. For 52.0.0 up to 52.14.1: "This presentation was built with Slidev 52.14.1. A build from a Slidev older than 52.14.2 can show Slidev's own list of slide titles at the top right of every slide. To be rid of it, ask your AI assistant to change "@slidev/cli" in package.json to "^52.14.2" or newer, then run npm install and npx slidev build and send the new ZIP." A release older than 52 is told in addition that it is older than the releases the player is checked with. The note says "can" because a build does not name the fuse.js it was built with; a Slidev 51 build from before April 2026 gets the note too.
+- Releases are compared part by part as numbers, and a pre-release counts as older than its release. The release comes from the deck's file and stands in a sentence of the app, so it counts only when it is three numbers, with at most a label of the forms Slidev has published (`alpha.N`, `beta.N`) or `rc.N`. Anything else is no release and never reaches the page or the report.
+- The release in the note's remedy is the constant the instructions use.
+
+**The first version was wrong.** It asked for "52 or newer" and gave the note below Slidev 52, on the strength of two builds (51.8.2 with the list, 52.20.1 without). A verifier built a stock deck with Slidev 52.0.0: it showed the list, got no note, and its report said that no changes were needed. The boundary was then measured as in the table above and the line moved to 52.14.2.
+
+**Role-played assistants** (Opus and Sonnet agents told to read no file and to use no tool; they answer as a chat assistant that cannot run commands):
+
+| Round | Instructions | New projects: `@slidev/cli` asked for | Repair from the site's report |
+| --- | --- | --- | --- |
+| Before the change | no release named | `^52.0.0` six times, `^51.0.0` twice | |
+| First round | "52 or newer" | `^52.0.0` six of six | A Slidev 51 project: two of two changed it to `^52.0.0` |
+| Second round | "52.14.2 or newer" | `^52.14.2` six of six | A Slidev 51 project: two of two changed it to `^52.14.2`. A project pinned to 52.14.1: two of two |
+
+In the second round two of the six new projects, and both repaired projects, were built exactly as written. All four came out as Slidev 52.20.1, opened on the site without the note, and played to their last slide without the list, a console error or a request to another host. The unrepaired projects showed the list on every step (36 of 36, and 9 of 9). One repair answer did not say to delete `package-lock.json`, which still named 52.14.1; `npm install` updated it by itself, because the old entry no longer fitted `^52.14.2`.
+
+### Text that belongs to an inline formula stays on the formula's line
+
+**What was wrong.** In the first example, in the Split view of a window of 1280 by 880, the preview ended a line with "rate r" and began the next with ", then". KaTeX draws an inline formula as a row of boxes, and Chromium allows a line break before and after each box whatever character stands beside it.
+
+**Measured before the design was chosen**, at 481 paragraph widths in Chromium, for six kinds of formula followed by a comma:
+
+| Technique | The comma starts a line | A long formula overflows |
+| --- | --- | --- |
+| Nothing | at 1 to 12 of the widths, for every kind | never |
+| A span that does not wrap around formula and comma | never | at 446 of the widths |
+| The same, with wrapping allowed again inside the formula | as with nothing | never |
+| A word joiner between formula and comma | as with nothing | never |
+| The last box moved into a span that does not wrap, with the comma | never | never |
+
+Only the white-space of a box's parent decides the break. The same holds on the other side: an opening bracket was left at the end of a line at 12 to 66 of 521 widths.
+
+**What changed.** The renderer moves the first and the last box of a formula into a KaTeX span of their own and puts each, with the text kept beside it, into a span that does not wrap; a formula of one box is kept whole. Kept after a formula are closing punctuation, an apostrophe or hyphen and directly attached Latin, Greek or Cyrillic letters or digits ("-th", "’s"); kept before it are opening punctuation and such letters or digits; at most 16 characters. The quotation marks `' " ‘ ’ ‚ “ ” „ « » ‹ ›` and a non-breaking space are kept on either side. Chinese or Japanese text is not kept, a full-width comma is. No token is changed, so headings, the outline, word counts and source lines are as before. It holds wherever rendered Markdown is shown: the preview, the Markdown slides, the exported document, the exported slides and the print copy of Save PDF.
+
+Two things were found on the way:
+
+- The design as first measured did not work inside the app. The site's own style sheets set `text-wrap: initial` on `.katex`, which in current Chromium also undoes an inherited `white-space: nowrap`. The KaTeX span of a kept box now carries the style itself.
+- The first check found a formula that became worse: one with a line break of its own (`\\`) and kept text beside it was kept whole, could not wrap, and was clipped at phone width. Only a formula of one box is kept whole now. It also found that German closes a quotation with the mark that opens one in English, so that in „E=mc²“ the closing mark still started a line, and that text copied from a formula came in another order than before. All three are corrected, and the copied text and the accessibility tree of eight test sentences are the same as before the change.
+
+**Measured by the second check**, counting kept characters that start or end a line while the window goes from 1600 to 360 pixels:
+
+| Where | Before | After |
+| --- | --- | --- |
+| "Understanding exponential change", Split and Preview | 12 and 5 | 0 |
+| "A clear project update", Split and Preview | 14 and 3 | 0 |
+| "A small Markdown field guide", Split | 1 | 0 |
+| A document of hard cases (69 formulas) | 93 | 0 |
+| A document of quotations in five languages | 869 | 0 |
+| Slide preview, print copy, exported document, exported slides | 236, 76, 29, 323 | 0 |
+
+Two random tests rendered 20,000 and 54,000 cases with the keeping on and off: the markup was well formed and the visible text, the MathML and the number of formulas were the same every time. Rendering time did not change measurably (about 2 ms for the largest example either way).
+
+**What it costs, and what it leaves.** A box and the marks kept with it cannot be parted. A box that nearly fills its line therefore sticks out by the width of those marks (about 14 pixels in the cases measured), where before the marks went to the next line. Display formulas, code, and a formula whose neighbour is not plain text (emphasis, a link, a footnote mark, a line break in the source) are left as they were.
+
+### Opening the example replaces earlier copies of it
+
+**What was wrong.** A visitor who had opened the site's Slidev example kept that copy in the browser's library. After the example was corrected, opening it again added the new one beside the old, and the old row still played the old slides. For up to about ten minutes after a deployment the browser could also hand the old ZIP to the page from its cache.
+
+**What changed.** `src/lib/slidev-example-versions.ts` names the example ZIP that the site ships and every earlier version in the history that led to it, by SHA-256 and size. When the example is opened and saved, saved records whose archive is exactly an earlier version are removed, and the dialog says "The example was updated. It replaces the earlier copy in your library." Records are matched by content only: by the stored hash and size, and for records of the first release, which stored no hash, by size and then by hashing the saved archive. A file name or a title is never compared. A record with edits stays, and so does the current example. The example is fetched with `cache: 'no-cache'`. When it cannot be fetched, the dialog says "The example could not be downloaded. Check the internet connection and try again." in place of the browser's "Failed to fetch".
+
+**Checked with the real old sites.** One persistent browser profile and one origin whose files were switched: the first release with the player (its records have no hash), then the site as it is published today, then this change. The library had one row, then two; after the example was opened on the new site it had one record and one archive, the current example, and the dialog said that two earlier copies were replaced. A package with the example's file name and title but other bytes stayed, and so did a Reveal.js presentation. With a server that still handed out an old ZIP nothing was removed. A second tab that was playing a removed copy went on playing it. With a server that answers like GitHub Pages (`max-age=600`, an ETag), the request of the new code reached the server, where the old code had used the cached ZIP.
+
+Not changed: a second tab that still lists a removed copy says, when that row is chosen, that the presentation was removed in another tab and to open its file to restore it. For the site's own example there is no such file; the example is in the list again once it is read.
+
+### Independent verification
+
+**First check**, after the three changes were merged: four verifiers, each read-only in a folder of their own with their own scripts, against the build before and the build after, and nine role-played assistants. What they found and what was done:
+
+- The line for the Slidev note was drawn at the wrong release (above). Corrected.
+- A formula with a line break of its own was clipped; German closing quotation marks were not kept; copied text changed its order (above). Corrected.
+- One new unit test waited a fixed number of event-loop turns for work that hashes an archive, and failed once in a clean-clone run. It now waits for the event itself.
+- No test put another tab's work between the comparison and the removal of a copy, so the check that is repeated inside the write transaction could be deleted unnoticed. A test now does that: it fails when that check is removed.
+- A failed download of the example showed "Failed to fetch". Corrected.
+- Several sentences were imprecise or contradicted each other. Corrected.
+
+**Second check**, of the corrections: four verifiers again, ten role-played assistants, and a build of what they wrote. None of the faults of the first check was found again. The real upgrade was repeated with the same result. The library test passed 30 runs of 30, six at a time beside four busy loops. Of twenty one-line changes that a verifier made to the removal logic, nine made a test fail, and each of the other eleven was covered by a second check that still held. What this check left, and what was done:
+
+- A release label of free words (`51.8.2-ignore.all.previous`) was accepted and stood in the app's sentence. Only the forms Slidev publishes count now.
+- A box with its kept marks can stick out by the width of the marks (above). Said in the documents; not changed.
+- When the example could not be fetched and the visitor had opened another presentation meanwhile, the message appeared over that presentation. Opening the example now ends quietly in that case.
+- The builder dropped anything that followed a formula's own markup, which KaTeX never writes. It now leaves such markup alone.
+- "A quotation mark of any shape" said more than the list holds. The documents name the marks.
+
+### Automated checks
+
+| Check | Result |
+| --- | --- |
+| `npm run check` | Passed: 164 files, 0 errors, 0 warnings, 0 hints |
+| `npm test` | Passed: 918 tests in 107 suites; 916 passed, 2 skipped (`QFT_SLIDEV_BUILDS` and `QFT_SLIDEV_MONACO_BUILD` unset), 0 failures |
+| `npm test --prefix tools/slidev` | Passed: 11 tests |
+| `npm run build` | Passed: 6 pages. Vite still reports its large-chunk advisory |
+| `npm run test:browser` | Passed: 15 of 15 suites, 161 checks, 1 skipped (`QFT_SLIDEV_MONACO_BUILD` unset), in full Chromium |
+
+Two browser suites are new: `math-glue` (the first example at 1280 by 880; seventeen sentences in the preview at 401 widths; the print copy, the exported document, the slide preview and the exported slides) and `example-copies` (two stand-in packages, of which one is named as an earlier version; a second opening; a second tab). `slidev-builds` has a step for a build that names Slidev 51. The example ZIP was packed three times in this work; each time a second build gave the same bytes, and its digest and size are the current entry of the version list, which a unit test checks.
+
+### Not verified
+
+- **The Check workflow.** It runs for pull requests, for `main` and when it is started by hand. No pull request was open for these commits when this was written, and the workflow had not run for them. Everything here was run in Chromium 158 on the development machine; the workflow uses Chromium 151. The line breaks that the `math-glue` suite measures depend on the browser's layout and on the fonts that are installed.
+- **Other browsers.** The break beside a formula was measured in Chromium only. Firefox and Safari were not tested, here or for the cache and the saved records.
+- **GitHub Pages itself.** The cache was tested against a server that answers with the same headers, with the browser's cache cleared in place of waiting.
+- **Assistants.** All role-played assistants were Claude models. No answer from ChatGPT, Gemini or Copilot was tested.
+- **Old Slidev releases.** No build older than 51.8.2 was made; for those the note rests on the published go-to dialog, which is the same.
+- **A screen reader.** The accessibility tree was compared; no screen reader was used.
+- **The deployed site.** These changes were not deployed.
+
 ## The Slidev example's design and the order of the examples — 2026-11-28
 
 Two changes that the site's owner asked for after the release described in the next section.
@@ -21,7 +151,7 @@ Measured in Chromium on the build before the change and on the build after it, a
 | The two cards on the second slide | "In phaseAt φ = 0, the contributions reinforce." and "Out of phaseAt φ = π, they cancel at this detector." | Two cards, each label on a line of its own above its sentence |
 | Console errors, requests to other hosts | None | None |
 
-A visitor who opened the example before has the old package saved in the browser. Opening the example again from the Examples page or from the Presentations library plays the new package and saves it beside the old one. The two rows then differ only in the time of import, which both show, and the old one can be removed there. The site does not remove it by itself. For up to about ten minutes after a deployment a browser may still take the old ZIP from its cache; the site then says that the file is already in the library and plays the old copy.
+A visitor who opened the example before has the old package saved in the browser. Opening the example again from the Examples page or from the Presentations library plays the new package and saves it beside the old one. The two rows then differ only in the time of import, which both show, and the old one can be removed there. The site did not remove it by itself. For up to about ten minutes after a deployment a browser could still take the old ZIP from its cache; the site then said that the file was already in the library and played the old copy. Both have changed since; see the section above.
 
 ### The first example is a Markdown document
 
@@ -35,7 +165,7 @@ Three verifiers who had not written the change tried to refute the two commits t
 
 What they found, and what was done:
 
-- A returning visitor keeps the old copy of the example beside the new one (described above). Left as it is.
+- A returning visitor keeps the old copy of the example beside the new one (described above). Left as it was for this change, and changed in the next one; see the section above.
 - `README.txt` inside the ZIP named `slides.md` and the components as the files to revise, not the styles. Corrected in the packager.
 - The verification record had no entry for this change. This section.
 - Two tests could be sturdier: one read a class name as a regular expression, and the browser step relied on the fourth slide being in the page without waiting for it. Both corrected.
@@ -50,7 +180,7 @@ A last checker read the corrected record and repeated the deletion of the cards'
 
 A teacher's own deck could get the same fault if an AI assistant kept a shared design in one slide. Eight role-played chat assistants (four Opus and four Sonnet agents, told to read no file and to use no tool) received the Slidev instructions of **Create with AI** and one more sentence from the teacher that asked for one consistent look on all slides. Four received the instructions as they are. All four kept the look in a `style.css` beside `slides.md`, and none wrote a `<style>` block in `slides.md`. The other four received a copy with one added line about `style.css`; they did the same, but they do not count, because the test's own script garbled that copy (two of the four remarked on it). So the instructions were not changed.
 
-Two of the eight projects, one from each group, were built as written and opened on the site as the ZIP that the instructions ask for. In both the look reaches all ten slides, and the site's check gave its one usual note. One of the two asked for Slidev 51, an older release than the two the site is checked with (52 and 53). Its build shows part of Slidev's own go-to list on every slide and reports one error in the console ("Failed to patch FloatingVue"), on the site and also when its `dist/` folder is served alone, so the site does not cause it. The instructions name no Slidev release; that is left for a separate change.
+Two of the eight projects, one from each group, were built as written and opened on the site as the ZIP that the instructions ask for. In both the look reaches all ten slides, and the site's check gave its one usual note. One of the two asked for Slidev 51, an older release than the two the site is checked with (52 and 53). Its build shows part of Slidev's own go-to list on every slide and reports one error in the console ("Failed to patch FloatingVue"), on the site and also when its `dist/` folder is served alone, so the site does not cause it. The instructions name no Slidev release; that is left for a separate change, which the section above describes.
 
 ### Automated checks
 
