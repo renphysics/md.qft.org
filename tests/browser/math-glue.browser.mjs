@@ -27,11 +27,15 @@ const CASES = [
   ['long sum', 'we then obtain the long sum ', 'a+b+c+d+e+f+g+h+i+j=k+l+m+n+o+p+q', ', which is the result', true],
   ['long, brackets', 'we then obtain the long sum (', 'a+b+c+d+e+f+g+h+i+j=k+l+m+n+o+p+q', '), which is the result', true],
   ['fraction', 'the ratio of the two is then ', '\\frac{a}{b}', '; it does not depend on scale', true],
+  // A formula with a line break of its own must keep wrapping: kept whole, it stuck out of a phone's screen.
+  ['line break in formula', 'we get the two lines (', 'a+b+c+d+e+f+g+h+i+j+k+l+m+n+o=p \\\\ q+r=s', '), so it works', true],
+  // German closes a quotation with the mark that opens one in English.
+  ['German quotes', 'die Formel der Energie lautet „', 'E=mc^2', '“ und sie gilt in jedem System', true],
 ];
 const SOURCE = `# Text beside formulas\n\n${CASES.map(([, before, tex, after]) => `${before}${tex.startsWith('\\(') ? tex : `$${tex}$`}${after}`).join('\n\n')}\n`;
 // The first case has a formula of its own, of one box, before the one that is measured.
-const MEASURED = CASES.map(([name, before, , , keepAfter]) => ({
-  name, before: before.replace(/\$[^$]*\$/g, ''), keepBefore: /[([{\d]$/.test(before), keepAfter, skipBoxes: /\$/.test(before) ? 1 : 0,
+const MEASURED = CASES.map(([name, before, , after, keepAfter]) => ({
+  name, before: before.replace(/\$[^$]*\$/g, ''), after, keepBefore: /[([{\d„]$/.test(before), keepAfter, skipBoxes: /\$/.test(before) ? 1 : 0,
 }));
 
 /**
@@ -45,7 +49,15 @@ function sweep({ paragraphs: selector, sizer, widths, cases, match }) {
   const paragraphs = [...document.querySelectorAll(selector)].filter((p) => p.querySelector('.katex') && (!match || p.textContent.includes(match)));
   if (paragraphs.length !== cases.length) return { error: `${paragraphs.length} paragraphs with formulas for ${cases.length} cases` };
   const sized = sizer ? [document.querySelector(sizer)] : paragraphs;
-  const found = { strandedAfter: [], strandedBefore: [], overflow: [], lines: {} };
+  const found = { strandedAfter: [], strandedBefore: [], overflow: [], textChanged: [], lines: {} };
+  // The text outside the formulas is the text of the source: no kept character lost, doubled or moved.
+  paragraphs.forEach((p, index) => {
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    let outside = '';
+    for (let node; (node = walker.nextNode());) if (!node.parentElement.closest('.katex')) outside += node.data;
+    const expected = cases[index].before + cases[index].after;
+    if (outside !== expected) found.textChanged.push(`${cases[index].name}: ${JSON.stringify(outside)} for ${JSON.stringify(expected)}`);
+  });
   for (const width of widths) {
     for (const element of width === null ? [] : sized) {
       element.style.setProperty('width', `${width}px`, 'important');
@@ -102,6 +114,7 @@ function assertKept(found, label) {
   assert.deepEqual(found.strandedAfter, [], `${label}: kept text after a formula started a line`);
   assert.deepEqual(found.strandedBefore, [], `${label}: kept text before a formula was left at the end of a line`);
   assert.deepEqual(found.overflow, [], `${label}: something sticks out of its paragraph`);
+  assert.deepEqual(found.textChanged, [], `${label}: the text outside the formulas is not the text of the source`);
 }
 
 /** Download the workspace's standalone HTML and check that the math fonts it embeds reached the page in full. */

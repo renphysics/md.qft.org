@@ -8,14 +8,20 @@
  * decides that break. We therefore move the first and the last box into a
  * KaTeX span of their own that does not wrap and put each, with its
  * neighbouring text, into a span that does not wrap either; the boxes between
- * them can still wrap as before. A formula of one box is kept whole.
+ * them can still wrap as before. A formula of one box is kept whole. A
+ * formula with a line break of its own (written with \\) has parts that are
+ * not boxes: only a box is ever moved, and the formula is never kept whole,
+ * so it wraps as before.
  *
  * What stays with a formula: after it, closing punctuation, an apostrophe or a
  * hyphen and a directly attached run of Latin, Greek or Cyrillic letters or
  * digits (as in "-th", "’s", "°C"); before it, opening punctuation and such a
- * run (as the 2 in 2π). A non-breaking space is kept on either side, because
- * whoever typed it asked for no break there. Chinese or Japanese text is not
- * kept: a break beside it is normal there. A full-width comma is kept.
+ * run (as the 2 in 2π). A quotation mark of any shape is kept on either side:
+ * which mark opens and which closes differs between languages (“x” in
+ * English, „x“ in German, »x« in Danish), but a mark that touches a formula
+ * belongs to it. A non-breaking space is kept on either side, because whoever
+ * typed it asked for no break there. Chinese or Japanese text is not kept: a
+ * break beside it is normal there. A full-width comma is kept.
  */
 
 /** A kept run longer than this keeps only its punctuation. */
@@ -24,9 +30,10 @@ export const KEEP_LIMIT = 16;
 const WORD = String.raw`\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Nd}\p{M}`;
 // A no-break space and a narrow no-break space, written as escapes because they cannot be seen in source.
 const SPACE = String.raw`\u00a0\u202f`;
-const CLOSERS = String.raw`,.;:!?%)\]}'"\-\/‐‑–’”»›…‰°′″`
+const QUOTES = String.raw`'"‘’‚“”„«»‹›`;
+const CLOSERS = String.raw`,.;:!?%)\]}\-\/‐‑–…‰°′″` + QUOTES
   + String.raw`、。，．：；！？）］｝〉》」』】〕〗` + SPACE;
-const OPENERS = String.raw`(\[{'"‘‚“„«‹¿¡`
+const OPENERS = String.raw`(\[{¿¡` + QUOTES
   + String.raw`（［｛〈《「『【〔〖` + SPACE;
 const AFTER = new RegExp(`^[${CLOSERS}${WORD}]+`, 'u');
 const AFTER_PUNCTUATION = new RegExp(`^[${CLOSERS}]+`, 'u');
@@ -84,28 +91,33 @@ const KATEX_OPEN = '<span class="katex">';
 const KATEX_KEPT = '<span class="katex" style="white-space:nowrap">';
 const HTML_OPEN = '<span class="katex-html" aria-hidden="true">';
 const BOX_OPEN = '<span class="katex-base">';
-const TAG = /<(\/)?[A-Za-z][\w:-]*[^>]*?(\/)?>/g;
+const TAG = String.raw`<(\/)?[A-Za-z][\w:-]*[^>]*?(\/)?>`;
 
-/** KaTeX's inline markup split into what stands before its boxes, the boxes, and what follows them. */
-function splitBoxes(html: string): { before: string; boxes: string[]; after: string } | undefined {
+/**
+ * KaTeX's inline markup split into what stands before the parts of its
+ * visual half (the opening tags and the MathML), those parts, and what
+ * follows them. A part is a box, or the marker of a line break written in
+ * the formula. Undefined for markup of any other shape.
+ */
+function splitParts(html: string): { before: string; parts: string[]; after: string } | undefined {
   const start = html.indexOf(HTML_OPEN);
   if (start < 0) return undefined;
   const from = start + HTML_OPEN.length;
-  const tag = new RegExp(TAG.source, 'g');
+  const tag = new RegExp(TAG, 'g');
   tag.lastIndex = from;
-  const boxes: string[] = [];
+  const parts: string[] = [];
   let depth = 0;
   let begin = from;
   for (let match; (match = tag.exec(html));) {
     if (match[1]) {
-      if (depth === 0) return match.index === begin ? { before: html.slice(0, from), boxes, after: html.slice(match.index) } : undefined;
+      if (depth === 0) return match.index === begin ? { before: html.slice(0, from), parts, after: html.slice(match.index) } : undefined;
       depth -= 1;
       if (depth === 0) {
-        boxes.push(html.slice(begin, tag.lastIndex));
+        parts.push(html.slice(begin, tag.lastIndex));
         begin = tag.lastIndex;
       }
     } else if (!match[2]) {
-      // Text between two boxes is not a shape we know.
+      // Text between two parts is not a shape we know.
       if (depth === 0 && match.index !== begin) return undefined;
       depth += 1;
     }
@@ -113,25 +125,34 @@ function splitBoxes(html: string): { before: string; boxes: string[]; after: str
   return undefined;
 }
 
-/** One box drawn as a formula of its own; it carries no MathML, which stays once with the rest. */
-const alone = (box: string) => `${KATEX_KEPT}${HTML_OPEN}${box}</span></span>`;
+const isBox = (part: string | undefined): part is string => part !== undefined && part.startsWith(BOX_OPEN);
 
 /**
  * The markup of a typeset inline formula with the text kept before and after
- * it. Markup that is not KaTeX's (a formula that failed) gets its text beside
- * it; KaTeX markup of an unexpected shape is kept whole on one line.
+ * it. Where the text cannot be kept safely it stands beside the formula, as
+ * it did before: beside markup that is not KaTeX's (a formula that failed),
+ * beside KaTeX markup of a shape we do not know, and on a side where the
+ * formula does not begin or end with a box. Only a formula of one box is
+ * kept whole, because it could not wrap anyway; a longer one keeps wrapping
+ * between its parts.
  */
 export function keepWithMath(leading: string, html: string, trailing: string): string {
   if (!leading && !trailing) return html;
-  if (!html.startsWith(KATEX_OPEN)) return `${escapeText(leading)}${html}${escapeText(trailing)}`;
-  const split = splitBoxes(html);
-  if (!split || split.boxes.length < 2 || !split.boxes.every((box) => box.startsWith(BOX_OPEN))) {
-    return `${KEEP}${escapeText(leading)}${KATEX_KEPT}${html.slice(KATEX_OPEN.length)}${escapeText(trailing)}</span>`;
+  const before = escapeText(leading);
+  const after = escapeText(trailing);
+  const split = html.startsWith(KATEX_OPEN) ? splitParts(html) : undefined;
+  if (!split || !split.parts.length) return `${before}${html}${after}`;
+  if (split.parts.length === 1) {
+    return isBox(split.parts[0]) ? `${KEEP}${before}${KATEX_KEPT}${html.slice(KATEX_OPEN.length)}${after}</span>` : `${before}${html}${after}`;
   }
-  const boxes = [...split.boxes];
-  const first = leading ? boxes.shift()! : '';
-  const last = trailing ? boxes.pop()! : '';
-  return (first ? `${KEEP}${escapeText(leading)}${alone(first)}</span>` : '')
-    + `${split.before}${boxes.join('')}${split.after}`
-    + (last ? `${KEEP}${alone(last)}${escapeText(trailing)}</span>` : '');
+  const parts = [...split.parts];
+  const first = leading && isBox(parts[0]) ? parts.shift()! : '';
+  const last = trailing && isBox(parts[parts.length - 1]) ? parts.pop()! : '';
+  // The MathML is what a screen reader reads and what comes first when the
+  // formula is copied: it stays once, with the first part of the formula.
+  const mathml = split.before.slice(KATEX_OPEN.length, split.before.length - HTML_OPEN.length);
+  const head = first ? `${KEEP}${before}${KATEX_KEPT}${mathml}${HTML_OPEN}${first}</span></span></span>` : before;
+  const middle = parts.length || !first ? `${KATEX_OPEN}${first ? '' : mathml}${HTML_OPEN}${parts.join('')}${split.after}` : '';
+  const tail = last ? `${KEEP}${KATEX_KEPT}${HTML_OPEN}${last}</span></span>${after}</span>` : after;
+  return `${head}${middle}${tail}`;
 }

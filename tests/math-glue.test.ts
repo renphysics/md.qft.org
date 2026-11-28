@@ -33,6 +33,11 @@ test('the text after a formula keeps its closing punctuation and attached letter
     ['）的值', '）'],
     ['-фактор', '-фактор'],
     ['-ά', '-ά'],
+    // A quotation mark that touches a formula closes there, whatever its shape: „x“ in German, »x« in Danish.
+    ['“ und sie gilt', '“'],
+    ['‘ ist klein', '‘'],
+    ['« og derfor', '«'],
+    ['” och sedan', '”'],
   ];
   for (const [text, kept] of cases) assert.equal(trailingKeep(text), kept, JSON.stringify(text));
 });
@@ -56,6 +61,10 @@ test('the text before a formula keeps its opening punctuation and attached lette
     ['记作「', '「'],
     ['a [', '['],
     ['¿', '¿'],
+    // And one that touches a formula from the left opens there: »x« in Danish, ”x” in Swedish.
+    ['formlen »', '»'],
+    ['sagt ‚', '‚'],
+    ['formeln ”', '”'],
   ];
   for (const [text, kept] of cases) assert.equal(leadingKeep(text), kept, JSON.stringify(text));
   for (const text of ['at a constant rate ', '', '其中我们把这个量记作', 'end.', 'x)', 'value:']) assert.equal(leadingKeep(text), '', JSON.stringify(text));
@@ -99,37 +108,50 @@ test('a formula of one box is wrapped whole with its kept text', () => {
   assert.equal(keepWithMath('', html, ''), html, 'without kept text the formula is unchanged');
 });
 
-test('the last box goes with the text after, the first with the text before, and the MathML stays once', () => {
+/** Every character of the markup outside its tags, the MathML's included: what is copied and what is read aloud. */
+const text = (markup: string) => markup.replace(/<[^>]+>/g, '');
+
+test('the first box goes with the text before, the last with the text after, and the MathML stays once, at the front', () => {
   const html = typeset('a+b=c');
   assert.equal(count(html, 'class="katex-base"'), 3);
   const both = keepWithMath('(', html, '),');
   assert.equal(count(both, 'class="katex-mathml"'), 1);
   assert.equal(count(both, 'class="katex-base"'), 3);
   assert.equal(count(both, KEEP), 2);
-  const [, first, middle, last] = /^(<span class="math-keep"[^>]*>\(<span class="katex" style="white-space:nowrap"><span class="katex-html" aria-hidden="true"><span class="katex-base">.*?<\/span><\/span><\/span>)(<span class="katex"><span class="katex-mathml">.*)(<span class="math-keep"[^>]*><span class="katex" style="white-space:nowrap"><span class="katex-html" aria-hidden="true"><span class="katex-base">.*\),<\/span>)$/.exec(both) ?? [];
-  assert.ok(first && middle && last, both);
-  assert.equal(count(middle, 'class="katex-base"'), 1, 'the middle box stays with the MathML');
-  // Taking the wrappers away gives the original boxes in their order.
-  const boxes = (markup: string) => markup.match(/<span class="katex-base">/g)?.length ?? 0;
-  assert.equal(boxes(first) + boxes(middle) + boxes(last), 3);
-  const visual = (markup: string) => markup.replace(/<span class="katex-mathml">.*?<\/math><\/span>/g, '').replace(/<[^>]+>/g, '');
-  assert.equal(visual(both), `(${visual(html)}),`, 'the same visible characters, in the same order');
+  const head = both.slice(0, both.indexOf('<span class="katex">'));
+  assert.ok(head.startsWith(`${KEEP}(${KATEX_KEPT}<span class="katex-mathml">`), 'the MathML comes first, with the first box');
+  assert.equal(count(head, 'class="katex-base"'), 1);
+  const rest = both.slice(head.length);
+  const middle = rest.slice(0, rest.indexOf(KEEP));
+  const tail = rest.slice(middle.length);
+  assert.equal(count(middle, 'class="katex-base"'), 1, 'the box between them is in no kept span');
+  assert.equal(count(middle, 'class="katex-mathml"'), 0);
+  assert.doesNotMatch(middle, /white-space:nowrap/);
+  assert.ok(tail.startsWith(`${KEEP}${KATEX_KEPT}<span class="katex-html" aria-hidden="true"><span class="katex-base">`));
+  assert.ok(tail.endsWith('),</span>'));
+  // What is copied or read aloud does not change: the same characters in the same order, the MathML's first.
+  assert.equal(text(both), `(${text(html)}),`);
 
   const after = keepWithMath('', typeset('E=mc^2'), '.');
   assert.equal(count(after, KEEP), 1);
-  assert.match(after, /^<span class="katex"><span class="katex-mathml">/, 'the first box stays with the MathML');
-  assert.match(after, /<\/span><\/span>\.<\/span>$/);
+  assert.match(after, /^<span class="katex"><span class="katex-mathml">/, 'without text before, the MathML stays where it was');
+  assert.ok(after.endsWith('</span></span>.</span>'));
+  assert.equal(text(after), `${text(typeset('E=mc^2'))}.`);
   const before = keepWithMath('(', typeset('E=mc^2'), '');
-  assert.match(before, /^<span class="math-keep" style="white-space:nowrap">\(<span class="katex" style="white-space:nowrap"><span class="katex-html" aria-hidden="true"><span class="katex-base">/);
+  assert.ok(before.startsWith(`${KEEP}(${KATEX_KEPT}<span class="katex-mathml">`));
   assert.equal(count(before, KEEP), 1);
+  assert.equal(count(before, 'class="katex-mathml"'), 1);
+  assert.equal(text(before), `(${text(typeset('E=mc^2'))}`);
 });
 
-test('two boxes with kept text on both sides: each box goes with its own text', () => {
+test('two boxes with kept text on both sides: each box goes with its own text, and nothing empty is left between them', () => {
   const html = typeset('E=mc^2');
   const both = keepWithMath('(', html, ')');
   assert.equal(count(both, KEEP), 2);
   assert.equal(count(both, 'class="katex-mathml"'), 1);
-  assert.match(both, /<span class="katex-html" aria-hidden="true"><\/span>/, 'the MathML part keeps an empty visual part');
+  assert.equal(count(both, 'class="katex-base"'), 2);
+  assert.equal(count(both, '<span class="katex">'), 0);
+  assert.equal(text(both), `(${text(html)})`);
 });
 
 test('kept text is escaped like the rest of the text', () => {
@@ -141,16 +163,37 @@ test('kept text is escaped like the rest of the text', () => {
   assert.ok(both.endsWith('&quot;&amp;</span>'));
 });
 
-test('an unexpected shape of KaTeX markup is wrapped whole; an error is left as it is, with its text beside it', () => {
-  const lines = typeset('a\\\\ b');
+test('a formula with a line break of its own is never kept whole, so it still wraps', () => {
+  // Kept whole, 'a+b+…=p \\\\ q+r=s' could not wrap and stuck out of a phone's screen.
+  const lines = typeset('a+b\\\\ c+d');
   assert.match(lines, /katex-newline/);
-  assert.equal(keepWithMath('(', lines, ')'), `${KEEP}(${nowrap(lines)})</span>`, 'a line break inside the formula');
+  const kept = keepWithMath('(', lines, ').');
+  assert.equal(count(kept, KEEP), 2, 'the first and the last box are kept with their text');
+  assert.equal(count(kept, 'class="katex-mathml"'), 1);
+  const headEnd = kept.indexOf('<span class="katex">');
+  const middle = kept.slice(headEnd, kept.lastIndexOf(KEEP));
+  assert.match(middle, /katex-newline/, 'the line break stays between the parts');
+  assert.doesNotMatch(middle, /white-space:nowrap/, 'the parts between the first and the last box wrap as before');
+  assert.equal(text(kept), `(${text(lines)}).`);
+  // A side on which the formula does not begin or end with a box keeps its text beside it, unwrapped.
+  const endsWithBreak = typeset('a+b').replace(/<\/span><\/span>$/, '<span class="mspace katex-newline"></span></span></span>');
+  assert.equal(keepWithMath('', endsWithBreak, ','), `${endsWithBreak},`);
+  const mixed = keepWithMath('(', endsWithBreak, ',');
+  assert.equal(count(mixed, KEEP), 1, 'the first box is kept with the bracket');
+  assert.ok(mixed.endsWith('</span></span>,'), 'the comma stands beside the formula');
+  assert.equal(text(mixed), `(${text(endsWithBreak)},`);
+});
+
+test('markup of a shape we do not know, and a formula that failed, keep their text beside them as before', () => {
   const mathml = katex.renderToString('a+b', { output: 'mathml' });
-  assert.equal(keepWithMath('', mathml, ','), `${KEEP}${nowrap(mathml)},</span>`, 'no visual part');
+  assert.equal(keepWithMath('(', mathml, ','), `(${mathml},`, 'no visual part');
   const textBetween = typeset('a+b').replace('</span><span class="katex-base">', '</span>stray<span class="katex-base">');
-  assert.equal(keepWithMath('', textBetween, ','), `${KEEP}${nowrap(textBetween)},</span>`, 'text between the boxes');
+  assert.equal(keepWithMath('', textBetween, ','), `${textBetween},`, 'text between the boxes');
   const unclosed = '<span class="katex"><span class="katex-html" aria-hidden="true"><span class="katex-base"><br>';
-  assert.equal(keepWithMath('', unclosed, ','), `${KEEP}${nowrap(unclosed)},</span>`, 'markup that does not close');
+  assert.equal(keepWithMath('', unclosed, ','), `${unclosed},`, 'markup that does not close');
+  const empty = '<span class="katex"><span class="katex-html" aria-hidden="true"></span></span>';
+  assert.equal(keepWithMath('(', empty, ')'), `(${empty})`, 'no parts at all');
   const error = '<span class="math-error" title="x">\\frac{</span>';
-  assert.equal(keepWithMath('(', error, ')'), `(${error})`, 'a formula that failed keeps its text beside it, without a wrapper');
+  assert.equal(keepWithMath('(', error, ')'), `(${error})`, 'a formula that failed');
+  assert.equal(keepWithMath('<', error, '>'), `&lt;${error}&gt;`, 'and the text is still escaped');
 });
