@@ -14,7 +14,7 @@ import css from 'highlight.js/lib/languages/css';
 import { isInteractiveFence, renderInteractiveFence, MAX_INTERACTIVE_DEMOS } from './interactive-demos';
 import { projectFilePath, type LessonProject } from './lesson-project';
 import { imageReference } from './image-assets';
-import { divideText, keepWithMath } from './math-glue';
+import { keepWithMath, keepsAfter, leadingKeep } from './math-glue';
 
 for (const [name, language] of Object.entries({ javascript, typescript, python, json, bash, latex, css })) {
   hljs.registerLanguage(name, language);
@@ -206,21 +206,26 @@ function renderSource(source: string, options: RenderOptions, slides: boolean): 
   };
   md.renderer.rules.math_inline = (tokens, index) => renderMath(tokens[index], false);
   if (options.keepTextWithMath !== false) {
-    // An inline formula takes the characters that belong to it from the plain
-    // text tokens beside it, and the text rule leaves exactly those out. Both
-    // decide from the tokens alone, which stay unchanged, so headings, words
-    // and source lines are not affected and no character is lost or doubled.
-    // Display formulas, and neighbours that are not plain text (emphasis, a
-    // link, a footnote mark, a line break), are left as they are.
-    const isMath = (token: Token | undefined) => token?.type === 'math_inline';
-    const share = (tokens: Token[], index: number) =>
-      divideText(tokens[index].content, isMath(tokens[index - 1]), isMath(tokens[index + 1]));
+    // An inline formula takes the characters that belong to it from the end
+    // of the plain text token before it, and the text rule leaves exactly
+    // those out; the text after a formula is never taken, it only decides
+    // whether the formula's last box is held. Both rules decide from the
+    // tokens alone, which stay unchanged, so headings, words and source lines
+    // are not affected and no character is lost or doubled. Display formulas,
+    // and neighbours that are not plain text (emphasis, a link, a code span, a
+    // footnote mark, a line break), are left as they are.
+    const isText = (token: Token | undefined): token is Token => token?.type === 'text';
     md.renderer.rules.math_inline = (tokens, index) => {
-      const leading = tokens[index - 1]?.type === 'text' ? share(tokens, index - 1).forNext : '';
-      const trailing = tokens[index + 1]?.type === 'text' ? share(tokens, index + 1).forPrevious : '';
-      return keepWithMath(leading, renderMath(tokens[index], false), trailing);
+      const previous = tokens[index - 1];
+      const next = tokens[index + 1];
+      const leading = isText(previous) ? leadingKeep(previous.content) : '';
+      return keepWithMath(leading, renderMath(tokens[index], false), isText(next) && keepsAfter(next.content));
     };
-    md.renderer.rules.text = (tokens, index) => md.utils.escapeHtml(share(tokens, index).rest);
+    md.renderer.rules.text = (tokens, index) => {
+      const { content } = tokens[index];
+      const kept = tokens[index + 1]?.type === 'math_inline' ? leadingKeep(content).length : 0;
+      return md.utils.escapeHtml(content.slice(0, content.length - kept));
+    };
   }
   md.renderer.rules.math_block = (tokens, index) => `${renderMath(tokens[index], true)}\n`;
 

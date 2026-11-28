@@ -2,85 +2,83 @@
  * Keep the text that belongs to an inline formula on the formula's line.
  *
  * KaTeX draws an inline formula as a row of boxes (one per stretch between
- * relations and operators), and Chromium allows a line break before and after
- * each box whatever character stands beside it, so a comma could start a line
- * and an opening bracket could end one. Only the white-space of a box's parent
- * decides that break. We therefore move the first and the last box into a
- * KaTeX span of their own that does not wrap and put each, with its
- * neighbouring text, into a span that does not wrap either; the boxes between
- * them can still wrap as before. A formula of one box is kept whole. A
- * formula with a line break of its own (written with \\) has parts that are
- * not boxes: only a box is ever moved, and the formula is never kept whole,
- * so it wraps as before.
+ * relations and operators, each an inline-block), and Chromium allows a line
+ * break before and after each box whatever character stands beside it, so a
+ * comma could start a line and an opening bracket could end one.
  *
- * What stays with a formula: after it, closing punctuation, an apostrophe or a
- * hyphen and a directly attached run of Latin, Greek or Cyrillic letters or
- * digits (as in "-th", "’s", "°C"); before it, opening punctuation and such a
- * run (as the 2 in 2π). The quotation marks ' " ‘ ’ ‚ “ ” „ « » ‹ › are kept
- * on either side: which mark opens and which closes differs between
- * languages (“x” in English, „x“ in German, »x« in Danish), but a mark that
- * touches a formula belongs to it. A non-breaking space is kept on either
- * side, because whoever typed it asked for no break there. Chinese or
- * Japanese text is not kept: a break beside it is normal there. A full-width
- * comma is kept.
+ * After a formula: the break right after a box is decided by the white-space
+ * of the box's parent. When the text after a formula begins with a character
+ * that belongs to it, the last box therefore goes into a KaTeX span of its own
+ * that does not wrap, and the text stays outside, as ordinary text. Measured
+ * in Chromium 158, this holds the characters before which Unicode forbids a
+ * break (, . ; : ! ? ) ] } quotation marks, a no-break space, /, full-width
+ * closers); in Firefox 159 it holds any character. The text is not wrapped
+ * with the box: Chromium's search (window.find and the search bar) does not
+ * find a phrase that starts in text after an inline-block inside an element
+ * and goes on outside it, so ", then" or "-th term" could not be found.
  *
- * The price: a box and the marks kept with it cannot be parted, so a box that
- * nearly fills its line sticks out by the width of those marks, where before
- * the marks went to the next line.
+ * Before a formula: a nowrap parent does nothing in Chromium for the text
+ * before a box, so the kept text (opening punctuation, quotation marks, a
+ * no-break space and a directly attached run of Latin, Greek or Cyrillic
+ * letters or digits, as the 2 in 2π; at most 16 characters) and the first box
+ * go together into a span that does not wrap. Text before the box inside such
+ * a span does not disturb the search. A formula of one box is kept whole; the
+ * boxes between the first and the last wrap as before. A formula with a line
+ * break of its own (written with \\) has parts that are not boxes: only a box
+ * is ever moved, and such a formula is never kept whole, so it still wraps.
+ *
+ * Which quotation mark opens and which closes differs between languages (“x”
+ * in English, „x“ in German, »x« in Danish), so a mark that touches a formula
+ * counts on either side. Chinese or Japanese text is not kept: a break beside
+ * it is normal there. A full-width comma is kept.
+ *
+ * What is not achieved:
+ * - In Chromium a hyphen, letters, digits, %, °, … or – written directly
+ *   after a formula ("$n$-th", "$20$°C") can still go to the next line, as
+ *   before this work; in Firefox they stay. Holding them in Chromium needs a
+ *   span around the text, and that span hides it from Chromium's search.
+ * - When a formula's last box and the mark after it do not fit on one line
+ *   together, the mark can still go to the next line, as before.
+ * - Before a formula the kept text and the first box cannot be parted: a
+ *   first box that nearly fills its line sticks out by the width of the kept
+ *   text.
+ * - Safari was not tested.
  */
 
-/** A kept run longer than this keeps only its punctuation. */
+/** A kept run before a formula that is longer than this, in characters (code points), keeps only its punctuation. */
 export const KEEP_LIMIT = 16;
 
 const WORD = String.raw`\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Nd}\p{M}`;
 // A no-break space and a narrow no-break space, written as escapes because they cannot be seen in source.
-const SPACE = String.raw`\u00a0\u202f`;
+const SPACE = String.raw`  `;
 const QUOTES = String.raw`'"‘’‚“”„«»‹›`;
 const CLOSERS = String.raw`,.;:!?%)\]}\-\/‐‑–…‰°′″` + QUOTES
   + String.raw`、。，．：；！？）］｝〉》」』】〕〗` + SPACE;
 const OPENERS = String.raw`(\[{¿¡` + QUOTES
   + String.raw`（［｛〈《「『【〔〖` + SPACE;
-const AFTER = new RegExp(`^[${CLOSERS}${WORD}]+`, 'u');
-const AFTER_PUNCTUATION = new RegExp(`^[${CLOSERS}]+`, 'u');
+const AFTER = new RegExp(`^[${CLOSERS}${WORD}]`, 'u');
 const BEFORE = new RegExp(`[${OPENERS}${WORD}]+$`, 'u');
 const BEFORE_PUNCTUATION = new RegExp(`[${OPENERS}]+$`, 'u');
+const MARKS = /^\p{M}+/u;
 
-/** The characters at the start of the text after a formula that stay with it. */
-export function trailingKeep(text: string): string {
-  const head = text.slice(0, KEEP_LIMIT + 1);
-  const run = AFTER.exec(head)?.[0] ?? '';
-  if (run.length <= KEEP_LIMIT) return run;
-  return (AFTER_PUNCTUATION.exec(head)?.[0] ?? '').slice(0, KEEP_LIMIT);
+/** Whether the text after a formula begins with a character that belongs to the formula. */
+export function keepsAfter(text: string): boolean {
+  return AFTER.test(text);
+}
+
+/** The last characters (code points) of a string, never cutting a surrogate pair. */
+function lastCodePoints(text: string, count: number): string {
+  // A code point is at most two code units; only the end of the text can matter.
+  return Array.from(text.slice(-2 * count)).slice(-count).join('');
 }
 
 /** The characters at the end of the text before a formula that stay with it. */
 export function leadingKeep(text: string): string {
-  // Only the end of the text can matter; a long paragraph is never searched.
-  const tail = text.slice(-(KEEP_LIMIT + 1));
-  const run = BEFORE.exec(tail)?.[0] ?? '';
-  if (run.length <= KEEP_LIMIT) return run;
-  return (BEFORE_PUNCTUATION.exec(tail)?.[0] ?? '').slice(-KEEP_LIMIT);
-}
-
-export interface DividedText {
-  /** Kept by the formula before this text. */
-  forPrevious: string;
-  /** Shown as ordinary text. */
-  rest: string;
-  /** Kept by the formula after this text. */
-  forNext: string;
-}
-
-/**
- * Share a text between the formulas beside it. The renderer asks this both
- * for the text itself and for each formula, so every character is shown
- * exactly once. Text between two formulas goes first to the one before it.
- */
-export function divideText(text: string, afterFormula: boolean, beforeFormula: boolean): DividedText {
-  const forPrevious = afterFormula ? trailingKeep(text) : '';
-  const remaining = text.slice(forPrevious.length);
-  const forNext = beforeFormula ? leadingKeep(remaining) : '';
-  return { forPrevious, rest: remaining.slice(0, remaining.length - forNext.length), forNext };
+  const tail = lastCodePoints(text, KEEP_LIMIT + 1);
+  let run = BEFORE.exec(tail)?.[0] ?? '';
+  if (Array.from(run).length > KEEP_LIMIT) run = lastCodePoints(BEFORE_PUNCTUATION.exec(tail)?.[0] ?? '', KEEP_LIMIT);
+  // A combining mark whose base letter stays outside (the vowel sign of कि) is not kept without it.
+  return run.replace(MARKS, '');
 }
 
 /** The same escaping as markdown-it gives a text token. */
@@ -138,31 +136,33 @@ function splitParts(html: string): { mathml: string; parts: string[] } | undefin
 const isBox = (part: string) => part.startsWith(BOX_OPEN);
 
 /**
- * The markup of a typeset inline formula with the text kept before and after
- * it. Where the text cannot be kept safely it stands beside the formula, as
- * it did before: beside markup that is not KaTeX's (a formula that failed),
- * beside KaTeX markup of a shape we do not know, and on a side where the
- * formula does not begin or end with a box. Only a formula of one box is
- * kept whole, because it could not wrap anyway; a longer one keeps wrapping
- * between its parts.
+ * The markup of a typeset inline formula with the text kept before it, and
+ * with its last box held when the text after it begins with a kept character
+ * (that text is not part of this markup). Where nothing can be kept safely
+ * the formula is as it was and the text stands beside it: beside markup that
+ * is not KaTeX's (a formula that failed), beside KaTeX markup of a shape we
+ * do not know, and on a side where the formula does not begin or end with a
+ * box. Only a formula of one box is kept whole, because it could not wrap
+ * anyway; a longer one keeps wrapping between its parts.
  */
-export function keepWithMath(leading: string, html: string, trailing: string): string {
-  if (!leading && !trailing) return html;
+export function keepWithMath(leading: string, html: string, holdEnd: boolean): string {
+  if (!leading && !holdEnd) return html;
   const before = escapeText(leading);
-  const after = escapeText(trailing);
   const split = splitParts(html);
-  if (!split || !split.parts.length) return `${before}${html}${after}`;
+  if (!split || !split.parts.length) return `${before}${html}`;
   const { mathml } = split;
   const parts = [...split.parts];
   if (parts.length === 1) {
-    return isBox(parts[0]) ? `${KEEP}${before}${KATEX_KEPT}${html.slice(KATEX_OPEN.length)}${after}</span>` : `${before}${html}${after}`;
+    if (!isBox(parts[0])) return `${before}${html}`;
+    const whole = `${KATEX_KEPT}${html.slice(KATEX_OPEN.length)}`;
+    return leading ? `${KEEP}${before}${whole}</span>` : whole;
   }
   const first = leading && isBox(parts[0]) ? parts.shift()! : '';
-  const last = trailing && isBox(parts[parts.length - 1]) ? parts.pop()! : '';
+  const last = holdEnd && isBox(parts[parts.length - 1]) ? parts.pop()! : '';
   // The MathML is what a screen reader reads and what comes first when the
   // formula is copied: it stays once, with the first part of the formula.
   const head = first ? `${KEEP}${before}${KATEX_KEPT}${mathml}${HTML_OPEN}${first}${CLOSE}</span>` : before;
   const middle = parts.length || !first ? `${KATEX_OPEN}${first ? '' : mathml}${HTML_OPEN}${parts.join('')}${CLOSE}` : '';
-  const tail = last ? `${KEEP}${KATEX_KEPT}${HTML_OPEN}${last}${CLOSE}${after}</span>` : after;
+  const tail = last ? `${KATEX_KEPT}${HTML_OPEN}${last}${CLOSE}` : '';
   return `${head}${middle}${tail}`;
 }
