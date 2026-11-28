@@ -6,6 +6,7 @@ import { readDeckArchive } from '../src/lib/deck-archive.ts';
 import { detectDeck } from '../src/lib/deck-detect.ts';
 import { buildPlayable, isPlayable, openDeck } from '../src/lib/deck-project.ts';
 import { formatDeckReport } from '../src/lib/deck-report.ts';
+import { SLIDEV_PROMPT_RELEASE, generateSlidevPrompt } from '../src/lib/slidev-prompt.ts';
 import { scanModuleImports } from '../src/lib/deck-linker-modules.ts';
 import {
   SLIDEV_CONVERT_LIMITS, convertSlidevFiles, type SlidevBundleRequest, type SlidevBundler, type SlidevConvertStep,
@@ -378,8 +379,11 @@ describe('each conversion step', () => {
 });
 
 describe('the Slidev release a build names', () => {
-  const LIST_51 = 'This presentation was built with Slidev 51.8.2. The player is checked with Slidev 52 and 53. A Slidev 51 build can show Slidev\'s own list of slides at the top right of every slide. If you see it, ask your AI assistant to change "@slidev/cli" in package.json to "^52.0.0" or newer, then run npm install and npx slidev build and send the new ZIP.';
-  const OLDER = 'This presentation was built with Slidev 0.50.0, which is older than the releases the player is checked with (Slidev 52 and 53). If the slides look wrong, ask your AI assistant to change "@slidev/cli" in package.json to "^52.0.0" or newer, then run npm install and npx slidev build and send the new ZIP.';
+  const REMEDY = 'sk your AI assistant to change "@slidev/cli" in package.json to "^52.14.2" or newer, then run npm install and npx slidev build and send the new ZIP.';
+  /** A release the player is checked with, but older than the first one without the go-to list. */
+  const LIST = (version: string) => `This presentation was built with Slidev ${version}. A build from a Slidev older than 52.14.2 can show Slidev's own list of slides at the top right of every slide. To be rid of it, a${REMEDY}`;
+  /** A release older than the ones the player is checked with. */
+  const OLDER = (version: string) => `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (Slidev 52 and 53): it may not play as it should, and it can show Slidev's own list of slides at the top right of every slide. A${REMEDY}`;
 
   /** The fixture build (53.1.0) with its slidev:version meta rewritten, or removed for undefined. */
   async function fixtureNaming(version?: string): Promise<DeckFiles> {
@@ -393,24 +397,39 @@ describe('the Slidev release a build names', () => {
   }
   const notes = (files: DeckFiles) => detectDeck(files).issues.filter((issue) => issue.code === 'slidev-old-version');
 
-  it('notes a Slidev 51 build, with the go-to list that such a build can show', async () => {
-    const [note, ...more] = notes(await fixtureNaming('51.8.2'));
-    assert.deepEqual(more, []);
-    assert.equal(note.severity, 'warning', 'it still plays');
-    assert.equal(note.message, LIST_51);
-    assert.equal(note.where, 'index.html');
+  it('notes a Slidev 52 build older than 52.14.2, the first release without the go-to list', async () => {
+    // Measured on stock decks built on 2026-11-28: 52.0.0 and 52.14.1 show the list, 52.14.2 does not.
+    for (const version of ['52.0.0', '52.11.5', '52.14.1', '52.14.2-beta.1']) {
+      const [note, ...more] = notes(await fixtureNaming(version));
+      assert.deepEqual(more, [], version);
+      assert.equal(note.severity, 'warning', 'it still plays');
+      assert.equal(note.message, LIST(version));
+      assert.equal(note.where, 'index.html');
+    }
   });
 
-  it('notes an older build without the sentence about the list, which was not measured', async () => {
-    const [note, ...more] = notes(await fixtureNaming('0.50.0'));
-    assert.deepEqual(more, []);
-    assert.equal(note.severity, 'warning');
-    assert.equal(note.message, OLDER);
-    assert.equal(notes(await fixtureNaming('51.0.0-beta.2')).length, 1, 'a pre-release of 51 is 51');
+  it('notes a build older than the releases the player is checked with, which can show the list too', async () => {
+    for (const version of ['51.8.2', '51.0.0-beta.2', '0.50.0', '0.49.29']) {
+      const [note, ...more] = notes(await fixtureNaming(version));
+      assert.deepEqual(more, [], version);
+      assert.equal(note.severity, 'warning');
+      assert.equal(note.message, OLDER(version));
+    }
   });
 
-  it('gives no note for Slidev 52 and newer, nor for a build that names no release', async () => {
-    for (const version of ['52.20.1', '53.1.0', '52.0.0-beta.1', undefined]) assert.deepEqual(notes(await fixtureNaming(version)), [], String(version));
+  it('gives no note from Slidev 52.14.2 on, nor for a build that names no release', async () => {
+    for (const version of ['52.14.2', '52.14.3', '52.15.0', '52.20.1', '53.0.0-beta.1', '53.1.0', '53.2.0', '100.0.0', undefined]) {
+      assert.deepEqual(notes(await fixtureNaming(version)), [], String(version));
+    }
+  });
+
+  it('asks in the note for the release that the Slidev instructions ask for', async () => {
+    const prompt = generateSlidevPrompt({ topic: '', audience: '', language: '', duration: 45, mathLevel: '', demos: '' });
+    assert.ok(prompt.includes(`@slidev/cli ${SLIDEV_PROMPT_RELEASE} or newer`));
+    for (const version of ['52.0.0', '51.8.2']) {
+      assert.ok(notes(await fixtureNaming(version))[0].message.includes(`"@slidev/cli" in package.json to "^${SLIDEV_PROMPT_RELEASE}" or newer`), version);
+    }
+    assert.equal(SLIDEV_PROMPT_RELEASE, '52.14.2');
   });
 
   it('ignores a malformed or hostile release, which never reaches any output', async () => {
@@ -430,11 +449,11 @@ describe('the Slidev release a build names', () => {
     assert.ok(project);
     const playable = await buildPlayable(project, { vendor: () => { throw new Error('a Slidev build needs no vendor files'); }, convertSlidev: nodeSlidevConverter() });
     assert.ok(isPlayable(playable));
-    assert.deepEqual(playable.issues.filter((issue) => issue.code === 'slidev-old-version').map((issue) => issue.message), [LIST_51]);
+    assert.deepEqual(playable.issues.filter((issue) => issue.code === 'slidev-old-version').map((issue) => issue.message), [OLDER('51.8.2')]);
     const report = formatDeckReport({ kind: project.kind, engine: project.engine, engineVersion: project.detection.engineVersion, entry: project.entry, issues: playable.issues });
     assert.match(report, /^engine: slidev 51\.8\.2$/m);
     assert.match(report, /^result: plays, with notes$/m);
-    assert.ok(report.includes(`- warning slidev-old-version (index.html): ${LIST_51}`));
+    assert.ok(report.includes(`- warning slidev-old-version (index.html): ${OLDER('51.8.2')}`));
     assert.match(report, /^Reply: fix the notes above in the Slidev project, run "npx slidev build" again/m);
   });
 });

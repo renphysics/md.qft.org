@@ -4,12 +4,17 @@ import type { LessonAIInput } from './ai-lesson';
 const SLIDEV_PROMPT_NODE = '22.22';
 
 /**
- * The oldest Slidev release the instructions ask for. The player is checked
- * with Slidev 52 and 53, and a Slidev 51 build made today shows Slidev's own
- * go-to list of slides on every slide. Without a release named, two of eight
- * assistants wrote "^51.0.0".
+ * The oldest Slidev release the instructions ask for: the first one whose
+ * builds do not show Slidev's own go-to list of slides. Up to 52.14.1 the
+ * go-to dialog shows the result of an empty search and is only moved out of
+ * view. Since fuse.js 7.3.0 (April 2026), which npm installs for those
+ * releases today, an empty search returns every slide, so the list of slide
+ * titles hangs over the top right of every slide. Slidev 52.14.2 guards the
+ * empty search. Measured on stock decks built on 2026-11-28: 51.8.2, 52.0.0
+ * and 52.14.1 show the list; 52.14.2, 52.20.1 and 53.2.0 do not. Without a
+ * release named, two of eight assistants wrote "^51.0.0".
  */
-export const SLIDEV_PROMPT_RELEASE = 52;
+export const SLIDEV_PROMPT_RELEASE = '52.14.2';
 
 /**
  * Instructions for an AI assistant that can run commands to make an ordinary

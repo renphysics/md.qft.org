@@ -44,7 +44,8 @@ test('the documentation quotes the advice for a single HTML file as the report w
 test('the documentation names the Slidev release that the Slidev instructions ask for', () => {
   const asked = `@slidev/cli ${SLIDEV_PROMPT_RELEASE} or newer`;
   assert.ok(generateSlidevPrompt({ topic: '', audience: '', language: '', duration: 45, mathLevel: '', demos: '' }).includes(asked));
-  for (const path of ['README.md', 'src/pages/guide.astro', 'public/slidev/README.md']) {
-    assert.ok(doc(path).replace(/<\/?code>/g, '').replace(/`/g, '').includes(asked), `${path} names ${asked}`);
+  // A sentence may break anywhere in a document, so line breaks count as spaces.
+  for (const path of ['README.md', 'src/pages/guide.astro', 'public/slidev/README.md', 'tools/slidev/README.md']) {
+    assert.ok(doc(path).replace(/<\/?code>/g, '').replace(/`/g, '').replace(/\s+/g, ' ').includes(asked), `${path} names ${asked}`);
   }
 });

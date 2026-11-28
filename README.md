@@ -121,8 +121,8 @@ its own copy), with KaTeX math (`\lt` and `\gt` for `<` and `>` inside
 formulas), speaker notes, and demos written as inline scripts, and that keeps
 away from the class names Reveal.js uses for its own parts. No starter file is
 needed. **Create with AI → Slidev** asks an assistant that can run commands
-for an ordinary Slidev project that depends on `@slidev/cli` 52 or newer, and
-one ZIP of the project folder with the built `dist/` inside and without
+for an ordinary Slidev project that depends on `@slidev/cli` 52.14.2 or newer,
+and one ZIP of the project folder with the built `dist/` inside and without
 `node_modules`; the starter ZIP is an optional example.
 
 ZIPs made on Linux or macOS whose file names are UTF-8 without the ZIP's UTF-8
@@ -278,9 +278,13 @@ files, so a crafted file cannot freeze the page.
   saved, **Copy report for AI** is hidden ("Nothing to send to your AI
   assistant: reload the page and open the ZIP again."), and the report says
   there is nothing to change in the presentation. Conversion was checked on
-  builds from Slidev 53.1.0 and 52.11.5; older builds may not play. A build
-  older than Slidev 52 still plays, with a note that names the release it was
-  built with and asks for `@slidev/cli` 52 or newer in its `package.json`.
+  builds from Slidev 52 and 53 (52.11.5, 52.20.1, 53.1.0, 53.2.0); older
+  builds may not play. A build from a Slidev older than 52.14.2 gets a note
+  that names the release it was built with and asks for `@slidev/cli` 52.14.2
+  or newer in its `package.json`: such a build can show Slidev's own list of
+  slides at the top right of every slide (Slidev's go-to dialog shows the
+  result of an empty search, which returns every slide since fuse.js 7.3.0 of
+  April 2026; Slidev 52.14.2 guards it).
 
 ### While it plays
 

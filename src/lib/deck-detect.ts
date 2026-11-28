@@ -799,27 +799,38 @@ function detectSlidevBuild(files: DeckFiles, page: PageScan, issues: IssueList):
 }
 
 /** A release as Slidev writes it into the slidev:version meta: 51.8.2, or 52.0.0-beta.1. */
-const SLIDEV_RELEASE = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[A-Za-z\d][A-Za-z\d.-]{0,29})?$/;
+const SLIDEV_RELEASE = /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})(-[A-Za-z\d][A-Za-z\d.-]{0,29})?$/;
+
+/** Is the release `version` older than `than`? A pre-release of a release is older than the release. */
+function olderSlidevRelease(version: string, than: string): boolean {
+  const parts = SLIDEV_RELEASE.exec(version);
+  const limit = SLIDEV_RELEASE.exec(than);
+  if (!parts || !limit) return false;
+  for (let index = 1; index <= 3; index += 1) {
+    const difference = Number(parts[index]) - Number(limit[index]);
+    if (difference) return difference < 0;
+  }
+  return parts[4] !== undefined && limit[4] === undefined;
+}
+
+/** The oldest release the conversion is checked with, and how the notes name the checked releases. */
+const SLIDEV_OLDEST_CHECKED = '52.0.0';
+const SLIDEV_CHECKED = 'Slidev 52 and 53';
 
 /**
- * The oldest Slidev release the player is checked with (52 and 53). A Slidev
- * 51 build made with today's dependencies shows Slidev's own go-to list of
- * slide titles at the top right of every slide (Slidev 51's Goto.vue lists
- * every slide for an empty search and only moves the dialog out of view; 52
- * fixed it). Older releases were not measured, so their note says less. It is
- * the release that the Slidev instructions ask for, so the two cannot drift.
+ * The note for a build older than the release that the Slidev instructions
+ * ask for (slidev-prompt.ts says why that one), or undefined; `version`
+ * matches SLIDEV_RELEASE. Such a build can show Slidev's own go-to list of
+ * slide titles on every slide; whether it does depends on the fuse.js it was
+ * built with, which a build does not name, so the note says "can".
  */
-const SLIDEV_OLDEST_CHECKED = SLIDEV_PROMPT_RELEASE;
-const SLIDEV_REMEDY = `ask your AI assistant to change "@slidev/cli" in package.json to "^${SLIDEV_OLDEST_CHECKED}.0.0" or newer, then run npm install and npx slidev build and send the new ZIP.`;
-
-/** The note for a build older than Slidev 52, or undefined; `version` matches SLIDEV_RELEASE. */
 function slidevOlderNote(version: string): string | undefined {
-  const major = Number(version.split('.')[0]);
-  if (major >= SLIDEV_OLDEST_CHECKED) return undefined;
-  if (major === 51) {
-    return `This presentation was built with Slidev ${version}. The player is checked with Slidev 52 and 53. A Slidev 51 build can show Slidev's own list of slides at the top right of every slide. If you see it, ${SLIDEV_REMEDY}`;
+  if (!olderSlidevRelease(version, SLIDEV_PROMPT_RELEASE)) return undefined;
+  const remedy = `ask your AI assistant to change "@slidev/cli" in package.json to "^${SLIDEV_PROMPT_RELEASE}" or newer, then run npm install and npx slidev build and send the new ZIP.`;
+  if (olderSlidevRelease(version, SLIDEV_OLDEST_CHECKED)) {
+    return `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (${SLIDEV_CHECKED}): it may not play as it should, and it can show Slidev's own list of slides at the top right of every slide. A${remedy.slice(1)}`;
   }
-  return `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (Slidev 52 and 53). If the slides look wrong, ${SLIDEV_REMEDY}`;
+  return `This presentation was built with Slidev ${version}. A build from a Slidev older than ${SLIDEV_PROMPT_RELEASE} can show Slidev's own list of slides at the top right of every slide. To be rid of it, ${remedy}`;
 }
 
 function slidevPackage(files: DeckFiles, path: string): boolean {

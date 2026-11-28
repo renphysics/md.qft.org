@@ -90,7 +90,7 @@ export default async function run(t) {
     const prompt = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(prompt, /Wave packets/);
     assert.match(prompt, /ordinary Slidev project/);
-    assert.match(prompt, /package\.json depends on @slidev\/cli 52 or newer/);
+    assert.match(prompt, /package\.json depends on @slidev\/cli 52\.14\.2 or newer/);
     assert.match(prompt, /npx slidev build/);
     assert.doesNotMatch(prompt, /ordinary dist ZIP/);
     await format.selectOption('qft');
@@ -233,7 +233,7 @@ export default async function run(t) {
     await page.locator('[data-pres-list]:not([aria-busy])').waitFor();
   });
 
-  await t.step('A build made with Slidev 51 plays, with a note in the check and in the report that asks for Slidev 52 or newer', async () => {
+  await t.step('A build made with Slidev 51 plays, with a note in the check and in the report that asks for Slidev 52.14.2 or newer', async () => {
     // The fixture with the release its index.html names rewritten, as a Slidev 51.8.2 build names it.
     const files = unzipSync(readFileSync(FIXTURE));
     const meta = '<meta property="slidev:version" content="53.1.0">';
@@ -245,7 +245,7 @@ export default async function run(t) {
     assert.equal(await page.locator('[data-pres-start-button]').isVisible(), true, 'it still plays');
     const notes = page.locator('[data-pres-notes]');
     if (!(await notes.evaluate((element) => element.open))) await notes.locator('summary').click();
-    const sentence = 'This presentation was built with Slidev 51.8.2. The player is checked with Slidev 52 and 53. A Slidev 51 build can show Slidev\'s own list of slides at the top right of every slide. If you see it, ask your AI assistant to change "@slidev/cli" in package.json to "^52.0.0" or newer, then run npm install and npx slidev build and send the new ZIP.';
+    const sentence = 'This presentation was built with Slidev 51.8.2, which is older than the releases the player is checked with (Slidev 52 and 53): it may not play as it should, and it can show Slidev\'s own list of slides at the top right of every slide. Ask your AI assistant to change "@slidev/cli" in package.json to "^52.14.2" or newer, then run npm install and npx slidev build and send the new ZIP.';
     assert.ok((await page.locator('[data-pres-notes-list]').textContent()).includes(sentence), 'the note in Notes from the check');
     await page.locator('[data-pres-report]').click();
     await until(async () => (await page.evaluate(() => navigator.clipboard.readText())).startsWith('qft-deck-check/1'), 'the report to be copied');
