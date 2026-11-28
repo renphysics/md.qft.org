@@ -777,10 +777,11 @@ function detectSlidevBuild(files: DeckFiles, page: PageScan, issues: IssueList):
   let version: string | undefined;
   const declared = page.slidevVersion?.trim() ?? '';
   // The release comes from the deck's file and is quoted in a note: only a plain release spelling counts.
+  // A build that names no release and one whose value is refused get the same note, which quotes nothing.
   if (SLIDEV_RELEASE.test(declared)) version = declared;
   else {
     issues.add('slidev-version-unknown', 'warning',
-      'This looks like a Slidev build, but it does not say which Slidev version made it. Builds from Slidev 0.49 or newer say so; older builds may not play.',
+      'This looks like a Slidev build, but the site could not tell which Slidev version made it. Builds from Slidev 0.49 or newer name their version; older builds may not play.',
       page.path);
   }
   const older = version === undefined ? undefined : slidevOlderNote(version);
@@ -800,7 +801,7 @@ function detectSlidevBuild(files: DeckFiles, page: PageScan, issues: IssueList):
 
 /**
  * A release as Slidev writes it into the slidev:version meta: 51.8.2, or
- * 52.0.0-beta.1. The value comes from the deck's file and is quoted in a
+ * 0.51.0-beta.4. The value comes from the deck's file and is quoted in a
  * sentence of the app, so nothing else counts: Slidev has only ever published
  * pre-releases named alpha.N and beta.N, and a label of free words could say
  * anything.
@@ -827,7 +828,8 @@ const SLIDEV_CHECKED = [52, 53];
  * ask for (slidev-prompt.ts says why that one), or undefined; `version`
  * matches SLIDEV_RELEASE. Such a build can show Slidev's own go-to list of
  * slide titles on every slide; whether it does depends on the fuse.js it was
- * built with, which a build does not name, so the note says "can".
+ * built with (fuse.js 7.3.0 or newer). The build's script carries that
+ * version, but the check does not read it, so the note says "can".
  */
 function slidevOlderNote(version: string): string | undefined {
   if (!olderSlidevRelease(version, SLIDEV_PROMPT_RELEASE)) return undefined;
@@ -835,7 +837,7 @@ function slidevOlderNote(version: string): string | undefined {
   if (olderSlidevRelease(version, `${Math.min(...SLIDEV_CHECKED)}.0.0`)) {
     return `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (Slidev ${SLIDEV_CHECKED.join(' and ')}): it may not play as it should, and it can show Slidev's own list of slide titles at the top right of every slide. Ask your AI assistant ${change}`;
   }
-  return `This presentation was built with Slidev ${version}. A build from a Slidev older than ${SLIDEV_PROMPT_RELEASE} can show Slidev's own list of slide titles at the top right of every slide. To be rid of it, ask your AI assistant ${change}`;
+  return `This presentation was built with Slidev ${version}. A build from a Slidev older than ${SLIDEV_PROMPT_RELEASE} can show Slidev's own list of slide titles at the top right of every slide. To remove it, ask your AI assistant ${change}`;
 }
 
 function slidevPackage(files: DeckFiles, path: string): boolean {
