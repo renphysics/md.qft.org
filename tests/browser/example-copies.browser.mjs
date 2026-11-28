@@ -5,7 +5,10 @@
  * the element's data-example-earlier attribute, the other has the example's
  * own title and file name but other bytes, as a teacher's own package might.
  * Only the first is replaced. A second tab that is playing the replaced copy
- * goes on playing it, and its list is right once it is read again.
+ * goes on playing it, and its list is right once it is read again. A
+ * download that fails, through the link or the workspace's button, is said
+ * once, above the saved list, and nothing of it stays above the next
+ * presentation.
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -15,6 +18,8 @@ import { until } from './harness.mjs';
 export const title = 'Earlier copies of the site’s example';
 
 const EXAMPLE_TITLE = 'Quantum interference — Slidev';
+const EXAMPLE_ZIP = '**/slidev/interactive-physics.zip';
+const CONNECTION = 'The example could not be downloaded. Check the internet connection and try again.';
 
 /** A minimal portable package that plays without errors. */
 function standIn(heading) {
@@ -30,6 +35,43 @@ function rows(page) {
   return page.locator('[data-pres-list] .presentation-saved-row').evaluateAll((items) => items.map((item) => ({
     title: item.querySelector('strong').textContent, detail: item.querySelector('small').textContent,
   })));
+}
+
+/** The saved records and archives in the browser's database, by title and size. */
+function stored(page) {
+  return page.evaluate(async () => {
+    const name = (await indexedDB.databases()).map((entry) => entry.name).find((entry) => entry.startsWith('qft-presentations'));
+    if (!name) return null;
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(name);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const transaction = db.transaction(['presentations', 'archives']);
+        const records = transaction.objectStore('presentations').getAll();
+        const archives = transaction.objectStore('archives').count();
+        transaction.oncomplete = () => { resolve({ records: records.result.map((record) => `${record.title} ${record.archiveSize}`).sort(), archives: archives.result }); db.close(); };
+        transaction.onerror = () => reject(transaction.error);
+      };
+    });
+  });
+}
+
+/** The messages people can see in the open presentation dialog. */
+function shownMessages(page) {
+  return page.evaluate(() => [...document.querySelectorAll('[data-pres-dialog] [data-pres-notice], [data-pres-dialog] [data-dialog-notice]')]
+    .filter((element) => !element.hidden && element.getClientRects().length > 0).map((element) => element.textContent.trim()));
+}
+
+/**
+ * Take out of the suite's record the example downloads this suite failed on
+ * purpose, after checking that there are exactly `count` of them; any other
+ * failed request is still reported.
+ */
+function setAsideFailedExample(t, count) {
+  const failed = t.failedRequests.filter((request) => request.error === 'net::ERR_FAILED' && /\/slidev\/interactive-physics\.zip$/.test(request.url));
+  assert.equal(failed.length, count, 'the example download, failed on purpose');
+  t.failedRequests.splice(0, t.failedRequests.length, ...t.failedRequests.filter((request) => !failed.includes(request)));
 }
 
 async function backToLibrary(page) {
@@ -110,5 +152,59 @@ export default async function run(t) {
     await backToLibrary(second);
     assert.deepEqual((await rows(second)).map((row) => row.title), [EXAMPLE_TITLE, EXAMPLE_TITLE]);
     await second.close();
+  });
+
+  // From here on the example's download is failed on purpose (page.route), and Chromium reports each such request in the console.
+  t.allowConsoleError(/^Failed to load resource: net::ERR_FAILED$/);
+
+  await t.step('A failed download through the link says so above the saved list, and changes nothing that is saved', async () => {
+    const { context: own, page: linked } = await t.newPage();
+    await t.openWorkspace(linked);
+    await linked.locator('[data-open-presentations]').click();
+    await linked.locator('[data-pres-library]').waitFor({ state: 'visible' });
+    await importPackage(linked, 'my-lesson.zip', standIn('My lesson'));
+    const before = await stored(linked);
+    assert.equal(before.records.length, 1);
+    let requests = 0;
+    await linked.route(EXAMPLE_ZIP, (route) => { requests++; return route.abort('failed'); });
+    await t.openWorkspace(linked, '?presentation=slidev-example');
+    await until(async () => (await linked.locator('[data-pres-notice]').textContent()) === CONNECTION, 'the message about the download');
+    assert.deepEqual(await shownMessages(linked), [CONNECTION]);
+    assert.equal(await linked.locator('[data-pres-library]').isVisible(), true);
+    assert.equal(await linked.locator('[data-pres-list]').getAttribute('aria-busy'), null, 'the list has been read');
+    assert.equal(await linked.locator('[data-pres-count]').textContent(), '1');
+    assert.equal((await rows(linked)).length, 1);
+    assert.equal(await linked.locator('.presentation-empty').count(), 0, 'not the empty-list text');
+    assert.deepEqual(await stored(linked), before);
+    assert.equal(requests, 1);
+    setAsideFailedExample(t, 1);
+    await own.close();
+  });
+
+  await t.step('A failed download through the workspace button is said once, and nothing of it stays above the next presentation', async () => {
+    await page.locator('[data-pres-close]').click();
+    await page.locator('[data-pres-dialog]').waitFor({ state: 'hidden' });
+    const before = await stored(page);
+    await page.route(EXAMPLE_ZIP, (route) => route.abort('failed'));
+    // The Create with AI button may sit in the closed sidebar on a narrow window.
+    await page.evaluate(() => document.querySelector('[data-create-ai]').click());
+    await page.locator('[data-ai-dialog]').waitFor({ state: 'visible' });
+    await page.locator('[data-ai-format]').selectOption('slidev');
+    const status = await page.locator('[data-ai-status]').textContent();
+    await page.locator('[data-ai-example]').click();
+    await until(async () => (await notice.textContent()) === CONNECTION, 'the message about the download');
+    assert.deepEqual(await shownMessages(page), [CONNECTION], 'one message, and no “Opening…” beside it');
+    assert.equal(await page.locator('[data-dialog-notice]').count(), 0);
+    assert.equal(await page.locator('[data-ai-status]').textContent(), status, 'nothing is written into the closed AI dialog');
+    assert.notEqual(await page.locator('[data-ai-status]').getAttribute('data-error'), 'true');
+    assert.equal(await page.locator('[data-pres-library]').isVisible(), true);
+    assert.equal(await page.locator('[data-pres-count]').textContent(), '2');
+    assert.deepEqual(await stored(page), before);
+    await page.unroute(EXAMPLE_ZIP);
+    setAsideFailedExample(t, 1);
+    await page.locator('[data-pres-input]').setInputFiles({ name: 'next-lesson.zip', mimeType: 'application/zip', buffer: standIn('Next lesson') });
+    await until(async () => /Saved in this browser/.test(await page.locator('[data-pres-storage]').textContent()), 'the next presentation to be saved');
+    assert.deepEqual(await shownMessages(page), [], 'nothing about the example above the next presentation');
+    assert.equal(await page.locator('[data-dialog-notice]').count(), 0);
   });
 }
