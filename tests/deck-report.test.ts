@@ -105,6 +105,31 @@ describe('deck check report', () => {
     assert.match(plays, /Reply: no changes are needed for playback\.$/);
   });
 
+  it('leaves a change open when the only warning is that the Slidev version could not be told', () => {
+    const OPEN = 'Reply: no changes are needed if the presentation plays as it should; if it does not, the warning above says what to change.';
+    const unknown = { code: 'slidev-version-unknown', severity: 'warning' as const, where: 'index.html', message: 'The site could not tell which Slidev version made it. If something is wrong when it plays, ask your AI assistant for a newer build.' };
+    const alone = formatDeckReport({ kind: 'slidev-build', engine: 'slidev', issues: [unknown, { code: 'slidev-build-with-source', severity: 'info', message: 'Playing the built presentation.' }] });
+    assert.match(alone, /^result: plays, with notes$/m);
+    assert.match(alone, /^- warning slidev-version-unknown \(index\.html\): The site could not tell/m);
+    assert.equal(alone.split('\n').at(-1), OPEN);
+    assert.doesNotMatch(alone, /Rules for this player|fix the notes above/, 'nothing is ordered that the note leaves open');
+    // The site's own package of a Slidev build gets the same.
+    assert.equal(formatDeckReport({ kind: 'qft-presentation', engine: 'slidev', issues: [unknown] }).split('\n').at(-1), OPEN);
+    // Any other reason to change something brings the whole request back.
+    for (const more of [
+      { issues: [unknown, { code: 'slidev-monaco', severity: 'warning' as const, message: 'Monaco cannot run in the player.' }] },
+      { issues: [unknown, { code: 'slidev-old-version', severity: 'warning' as const, message: 'Built with Slidev 51.8.2.' }] },
+      { issues: [unknown], runtime: [{ origin: 'presentation' as const, text: 'TypeError: x is undefined' }] },
+      { issues: [unknown], stalled: 'rescued' as const },
+    ]) {
+      const report = formatDeckReport({ kind: 'slidev-build', engine: 'slidev', ...more });
+      assert.match(report, /^Rules for this player: /m);
+      assert.match(report.split('\n').at(-1)!, /^Reply: fix the notes above in the Slidev project, run "npx slidev build" again/);
+    }
+    // Without such a warning nothing is left open.
+    assert.equal(formatDeckReport({ kind: 'slidev-build', engine: 'slidev', issues: [{ code: 'slidev-build-with-source', severity: 'info', message: 'Playing the built presentation.' }] }).split('\n').at(-1), 'Reply: no changes are needed for playback.');
+  });
+
   it('asks for no change when only the site could not load its Slidev converter', () => {
     const report = formatDeckReport({
       kind: 'slidev-build', engine: 'slidev', issues: [{

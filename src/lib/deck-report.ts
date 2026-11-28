@@ -117,6 +117,20 @@ export function isSiteSideCode(code: string): boolean {
 /** The reply when only the site's side failed. */
 const SITE_SIDE_REPLY = 'Reply: nothing to change in the presentation; the site could not load its converter.';
 
+/** The reply when nothing has to be changed. */
+const NO_CHANGES_REPLY = 'Reply: no changes are needed for playback.';
+
+/**
+ * Warnings whose note asks for a change only if something is wrong when the
+ * presentation plays (the site could not tell which Slidev version made a
+ * build that it plays). Alone, they do not make the report ask for changes:
+ * "fix the notes above" would order what the note itself leaves open.
+ */
+const CONDITIONAL_CODES: ReadonlySet<string> = new Set(['slidev-version-unknown']);
+
+/** The reply when such a warning is the only reason to change anything. */
+const CONDITIONAL_REPLY = 'Reply: no changes are needed if the presentation plays as it should; if it does not, the warning above says what to change.';
+
 /**
  * The advice at the end of the check's notes that sends the teacher to a ZIP
  * or to index.html, and the advice for a presentation opened as one HTML file.
@@ -159,17 +173,17 @@ function reply(kind: DeckKind, needsChanges: boolean, singleFile: boolean): stri
   if (kind === 'slidev-build') {
     return needsChanges
       ? `Reply: fix the notes above in the Slidev project, run "npx slidev build" again, and send back ${SLIDEV_ZIP}.`
-      : 'Reply: no changes are needed for playback.';
+      : NO_CHANGES_REPLY;
   }
   if (kind === 'qft-presentation') {
     return needsChanges
       ? `Reply: fix the notes above in source/, build and package it again with source/pack.mjs as source/README.md says, and send back the complete new ZIP; or send back ${SLIDEV_ZIP}.`
-      : 'Reply: no changes are needed for playback.';
+      : NO_CHANGES_REPLY;
   }
   if (kind === 'markdown-bundle' || kind === 'unknown') {
     return 'Reply: send back one self-contained index.html made with Reveal.js, or a ZIP with index.html at the top and every file it uses.';
   }
-  if (!needsChanges) return 'Reply: no changes are needed for playback.';
+  if (!needsChanges) return NO_CHANGES_REPLY;
   return singleFile
     ? 'Reply: send back the complete corrected file under the same name as the entry above, fixing the notes above and changing nothing else.'
     // The entry's own name, which the notes give inside their block of data.
@@ -185,7 +199,9 @@ function reply(kind: DeckKind, needsChanges: boolean, singleFile: boolean): stri
  * and its own run-time words) sits inside fenced blocks labelled as data, not
  * instructions; outside them is only text this site wrote. For a Reveal.js
  * or HTML presentation that needs changes, a line states what the player
- * supplies; for a Slidev one, the rules of the Slidev prompt. Last comes one sentence saying what to send back. Every value is
+ * supplies; for a Slidev one, the rules of the Slidev prompt. Last comes one sentence saying what to send back
+ * (or that nothing has to change; a warning that asks for a change only if something is wrong when the
+ * presentation plays does not, alone, make the report ask for one). Every value is
  * one bounded line of plain text.
  */
 export function formatDeckReport(input: DeckReportInput): string {
@@ -250,10 +266,12 @@ export function formatDeckReport(input: DeckReportInput): string {
     lines.push(SITE_SIDE_REPLY);
     return lines.join('\n');
   }
-  const needsChanges = errors + warnings + runtime.length > 0 || input.stalled !== undefined;
+  const conditional = input.issues.filter((issue) => issue.severity === 'warning' && CONDITIONAL_CODES.has(issue.code)).length;
+  const needsChanges = errors + (warnings - conditional) + runtime.length > 0 || input.stalled !== undefined;
   if (needsChanges && input.kind === 'reveal') lines.push(REVEAL_RULES);
   if (needsChanges && input.kind === 'html') lines.push(HTML_RULES);
   if (needsChanges && (input.kind === 'slidev-build' || input.kind === 'slidev-source' || input.kind === 'qft-presentation')) lines.push(SLIDEV_RULES);
-  lines.push(reply(input.kind, needsChanges, !!singleFile));
+  const last = reply(input.kind, needsChanges, !!singleFile);
+  lines.push(conditional && last === NO_CHANGES_REPLY ? CONDITIONAL_REPLY : last);
   return lines.join('\n');
 }

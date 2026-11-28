@@ -383,7 +383,7 @@ describe('the Slidev release a build names', () => {
   /** A release the player is checked with, but older than the first one without the go-to list. */
   const LIST = (version: string) => `This presentation was built with Slidev ${version}. A build from a Slidev older than 52.14.2 can show Slidev's own list of slide titles at the top right of every slide. To remove it, ask your AI assistant ${CHANGE}`;
   /** The note for a build whose release the site does not know: it quotes nothing of the value. */
-  const UNKNOWN = 'This looks like a Slidev build, but the site could not tell which Slidev version made it. Builds from Slidev 0.49 or newer name their version; an older build may not play as it should. If something is wrong when it plays, ask your AI assistant to make sure that "@slidev/cli" in package.json is "^52.14.2" or newer, then to run npm install and npx slidev build and send the new ZIP.';
+  const UNKNOWN = 'This looks like a Slidev build, but the site could not tell which Slidev version made it: the build names none, as builds from Slidev older than 0.49 do, or names it in a form the site does not read. A build that old may not play as it should. If something is wrong when it plays, ask your AI assistant to make sure that "@slidev/cli" in package.json is "^52.14.2" or newer, then to run npm install and npx slidev build and send the new ZIP.';
   /** A release older than the ones the player is checked with. */
   const OLDER = (version: string) => `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (Slidev 52 and 53): it may not play as it should, and it can show Slidev's own list of slide titles at the top right of every slide. Ask your AI assistant ${CHANGE}`;
 
@@ -403,7 +403,8 @@ describe('the Slidev release a build names', () => {
 
   it('notes a Slidev 52 build older than 52.14.2, the first release without the go-to list', async () => {
     // Measured on stock decks built on 2026-11-28: 52.0.0 and 52.14.1 show the list, 52.14.2 does not.
-    for (const version of ['52.0.0', '52.9.9', '52.11.5', '52.14.1', '52.14.2-beta.1']) {
+    // A pre-release (alpha, beta or rc) of 52.14.2 is older than 52.14.2.
+    for (const version of ['52.0.0', '52.9.9', '52.11.5', '52.14.1', '52.14.2-beta.1', '52.14.2-alpha.3', '52.14.2-rc.1']) {
       const [note, ...more] = notes(await fixtureNaming(version));
       assert.deepEqual(more, [], version);
       assert.equal(note.severity, 'warning', 'it still plays');
