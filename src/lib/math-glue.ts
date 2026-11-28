@@ -49,9 +49,10 @@
  *   to the next line after a formula; in Firefox they stay. Holding them in
  *   Chromium needs a span around the text, and that span hides it from
  *   Chromium's search.
- * - When what is kept does not fit on one line (the text kept before a
- *   formula of one box, the box, and the mark after it; or the last box and
- *   its mark), the mark after can still go to the next line, as before.
+ * - When what stays together does not fit on one line (the last box and the
+ *   mark after it; for a formula of one box also the mark kept before it,
+ *   and the word that no browser parts from that mark), the mark after can
+ *   still go to the next line, as before.
  * - Before a formula the kept text and the first box cannot be parted: a
  *   first box that nearly fills its line sticks out by the width of the kept
  *   text.

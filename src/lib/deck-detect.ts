@@ -778,10 +778,12 @@ function detectSlidevBuild(files: DeckFiles, page: PageScan, issues: IssueList):
   const declared = page.slidevVersion?.trim() ?? '';
   // The release comes from the deck's file and is quoted in a note: only a plain release spelling counts.
   // A build that names no release and one whose value is refused get the same note, which quotes nothing.
+  // The build may play well (a release written in another form) or not (a release older than 0.49), so the
+  // note says what to ask for only if something is wrong: without that, assistants had to guess the remedy.
   if (SLIDEV_RELEASE.test(declared)) version = declared;
   else {
     issues.add('slidev-version-unknown', 'warning',
-      'This looks like a Slidev build, but the site could not tell which Slidev version made it. Builds from Slidev 0.49 or newer name their version; older builds may not play.',
+      `This looks like a Slidev build, but the site could not tell which Slidev version made it. Builds from Slidev 0.49 or newer name their version; an older build may not play as it should. If something is wrong when it plays, ask your AI assistant to make sure that "@slidev/cli" in package.json is "^${SLIDEV_PROMPT_RELEASE}" or newer, then to run npm install and npx slidev build and send the new ZIP.`,
       page.path);
   }
   const older = version === undefined ? undefined : slidevOlderNote(version);

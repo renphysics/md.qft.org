@@ -383,7 +383,7 @@ describe('the Slidev release a build names', () => {
   /** A release the player is checked with, but older than the first one without the go-to list. */
   const LIST = (version: string) => `This presentation was built with Slidev ${version}. A build from a Slidev older than 52.14.2 can show Slidev's own list of slide titles at the top right of every slide. To remove it, ask your AI assistant ${CHANGE}`;
   /** The note for a build whose release the site does not know: it quotes nothing of the value. */
-  const UNKNOWN = 'This looks like a Slidev build, but the site could not tell which Slidev version made it. Builds from Slidev 0.49 or newer name their version; older builds may not play.';
+  const UNKNOWN = 'This looks like a Slidev build, but the site could not tell which Slidev version made it. Builds from Slidev 0.49 or newer name their version; an older build may not play as it should. If something is wrong when it plays, ask your AI assistant to make sure that "@slidev/cli" in package.json is "^52.14.2" or newer, then to run npm install and npx slidev build and send the new ZIP.';
   /** A release older than the ones the player is checked with. */
   const OLDER = (version: string) => `This presentation was built with Slidev ${version}, which is older than the releases the player is checked with (Slidev 52 and 53): it may not play as it should, and it can show Slidev's own list of slide titles at the top right of every slide. Ask your AI assistant ${CHANGE}`;
 
