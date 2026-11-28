@@ -39,6 +39,8 @@ interface Dependencies {
   fetch?: (url: string, init: any) => Promise<unknown>;
   /** Removing earlier copies of the example (removeEarlierCopies). */
   removeEarlier?: (versions: unknown, keepId: string) => Promise<unknown>;
+  /** Run the page's timers for real, for the example's download limit. */
+  realTimers?: boolean;
 }
 
 /** Chrome's text for a lazily loaded part of the site that is gone. */
@@ -69,7 +71,7 @@ function library(dependencies: Dependencies = {}) {
       classList: { add() {}, remove() {}, contains: () => false },
       style: { setProperty() {} },
       addEventListener(name: string, listener: (event?: unknown) => void) { this.listeners.set(name, listener); },
-      children: [] as any[], replaceChildren(...children: any[]) { this.children = children; }, close() { calls.closed++; },
+      children: [] as any[], replaceChildren(...children: any[]) { this.children = children; }, append(...children: any[]) { this.children.push(...children); }, close() { calls.closed++; },
       focus() {}, select() {}, setAttribute() {}, removeAttribute() {},
       rect: { bottom: 0 }, scrollTop: 0, getBoundingClientRect() { return this.rect; },
       contains(node: unknown) { return node === this || (node instanceof FakeElement && node.within === this); },
@@ -103,8 +105,11 @@ function library(dependencies: Dependencies = {}) {
     },
     navigator: { clipboard: { writeText: (text: string) => { calls.copied.push(text); return dependencies.clipboard?.(text) ?? Promise.resolve(); } } },
     window: {
-      setTimeout(callback: () => void, delay = 0) { calls.timers.push(callback); calls.delays.push(delay); return calls.timers.length; },
-      clearTimeout(id?: number) { if (id !== undefined) calls.cleared.add(id); }, addEventListener() {},
+      setTimeout(callback: () => void, delay = 0) {
+        if (dependencies.realTimers) return setTimeout(callback, delay);
+        calls.timers.push(callback); calls.delays.push(delay); return calls.timers.length;
+      },
+      clearTimeout(id?: any) { if (dependencies.realTimers) clearTimeout(id); else if (id !== undefined) calls.cleared.add(id); }, addEventListener() {},
       open(...args: unknown[]) { calls.opened.push(args); return null; },
     },
     location: { href: 'https://md.qft.org/' },
@@ -1466,15 +1471,49 @@ test('the library’s copy of the converter start limit is the converter’s own
 async function exampleLibrary(dependencies: Dependencies = {}, earlier?: string) {
   const old = new Blob(['earlier example']);
   const oldVersion = `${await hashArchive(old)}:${old.size}`;
+  const saved = { id: 'old', title: 'Quantum interference — Slidev', engine: 'slidev', fileName: 'quantum-interference-slidev.zip', archiveSize: old.size, createdAt: 1, updatedAt: 1 };
   const f = library({
     open: async (file) => fixtureProject({ title: 'Quantum interference — Slidev', fileName: file.name, original: file }),
     find: async () => ({ id: 'saved', title: 'Quantum interference — Slidev', engine: 'slidev' }),
     removeEarlier: async () => [{ id: 'old', title: 'Quantum interference — Slidev', engine: 'slidev' }],
+    // The dialog is closed, as on the link and the workspace button, so the example reads the saved list.
+    list: async () => ({ presentations: [saved], skipped: 0 }),
     ...dependencies,
   });
   Object.assign(f.instance.dataset, { exampleUrl: '/slidev/interactive-physics.zip', exampleEarlier: earlier ?? oldVersion });
-  f.instance.records = [{ id: 'old', title: 'Quantum interference — Slidev', engine: 'slidev', fileName: 'quantum-interference-slidev.zip', archiveSize: old.size, createdAt: 1, updatedAt: 1 }];
+  f.instance.records = [saved];
   return { ...f, oldVersion };
+}
+
+const CONNECTION = 'The example could not be downloaded. Check the internet connection and try again.';
+const WEBSITE = 'The example could not be downloaded. Try again when the website is available.';
+const OPENING_EXAMPLE = 'Opening the interactive Slidev example…';
+const aborted = () => new DOMException('The operation was aborted.', 'AbortError');
+
+/** A request that is answered only when it is aborted, with the browser's abort error. */
+const neverAnswered = (_url: string, init: any) => new Promise<never>((_resolve, reject) => init.signal.addEventListener('abort', () => reject(aborted()), { once: true }));
+
+/**
+ * An answer whose body arrives as `pieces`, one every `gapMs`, and then
+ * stands still after `stopAfter` pieces; aborting the request ends a waiting
+ * read with the abort error, as in a browser.
+ */
+function streamed(init: any, pieces: string[], gapMs: number, stopAfter = Infinity) {
+  let index = 0;
+  return {
+    ok: true,
+    blob: async () => { throw new Error('the body is read in pieces'); },
+    body: {
+      getReader: () => ({
+        read: () => new Promise((resolve, reject) => {
+          if (init.signal.aborted) { reject(aborted()); return; }
+          init.signal.addEventListener('abort', () => reject(aborted()), { once: true });
+          if (index >= stopAfter) return;
+          setTimeout(() => resolve(index < pieces.length ? { done: false, value: new TextEncoder().encode(pieces[index++]) } : { done: true, value: undefined }), gapMs);
+        }),
+      }),
+    },
+  };
 }
 
 const REPLACED_ONE = 'The example was updated. It replaces the earlier copy in your library.';
@@ -1518,17 +1557,178 @@ test('nothing is removed when the fetched example is itself an earlier version, 
   assert.notEqual(f.calls.notices.at(-1), REPLACED_ONE);
 });
 
-test('an example that cannot be fetched says so in plain words, and nothing is removed', async () => {
+test('an example that cannot be fetched says so in plain words, in the library’s own notice, and nothing is removed', async () => {
   // The browser's own "Failed to fetch" told a visitor nothing; since the example is fetched afresh, an offline visitor meets it more often.
+  // The library says it itself, in place of "Opening…", so a caller (the workspace) has nothing to repeat.
   const offline = await exampleLibrary({ fetch: async () => { throw new TypeError('Failed to fetch'); } });
-  await assert.rejects(offline.instance.openExample(), { message: 'The example could not be downloaded. Check the internet connection and try again.' });
+  assert.equal(await offline.instance.openExample(), false);
+  assert.equal(offline.calls.notices.at(-1), CONNECTION);
   assert.equal(offline.calls.removals.length, 0);
   assert.deepEqual(Array.from(offline.instance.records, (record: any) => record.id), ['old']);
   const cut = await exampleLibrary({ fetch: async () => ({ ok: true, blob: async () => { throw new TypeError('network error'); } }) });
-  await assert.rejects(cut.instance.openExample(), { message: 'The example could not be downloaded. Check the internet connection and try again.' });
+  assert.equal(await cut.instance.openExample(), false);
+  assert.equal(cut.calls.notices.at(-1), CONNECTION);
   const refused = await exampleLibrary({ fetch: async () => ({ ok: false, blob: async () => new Blob(['not found']) }) });
-  await assert.rejects(refused.instance.openExample(), { message: 'The example could not be downloaded. Try again when the website is available.' });
+  assert.equal(await refused.instance.openExample(), false);
+  assert.equal(refused.calls.notices.at(-1), WEBSITE);
   assert.equal(refused.calls.removals.length, 0);
+  for (const f of [offline, cut, refused]) assert.equal(f.calls.save, 0);
+});
+
+test('a failure as the workspace meets it: nothing is thrown, one sentence replaces “Opening…”, and the saved list is there beside it', { timeout: 5_000 }, async () => {
+  const listed = deferred<void>();
+  const mine = { id: 'mine', title: 'My own lesson', engine: 'reveal', fileName: 'mine.zip', archiveSize: 900, createdAt: 2, updatedAt: 2 };
+  const f = await exampleLibrary({
+    fetch: async () => { throw new TypeError('Failed to fetch'); },
+    // The list is read more slowly than the download fails.
+    list: async () => { await listed.promise; return { presentations: [mine, { id: 'old', title: 'Quantum interference — Slidev', engine: 'slidev', fileName: 'quantum-interference-slidev.zip', archiveSize: 15, createdAt: 1, updatedAt: 1 }], skipped: 0 }; },
+  });
+  f.instance.records = [];
+  // What the library shows at each notice.
+  const shown: { notice: unknown; count: string; library: boolean }[] = [];
+  f.instance.notice = (message: unknown) => { f.calls.notices.push(message); shown.push({ notice: message, count: f.control('[data-pres-count]').textContent, library: !f.control('[data-pres-library]').hidden }); };
+  f.control('[data-pres-library]').hidden = true;
+  f.control('[data-pres-deck]').hidden = false;
+  const opening = f.instance.openExample();
+  setTimeout(() => listed.resolve(), 30);
+  assert.equal(await opening, false);
+  assert.equal(f.calls.notices.at(-1), CONNECTION);
+  assert.ok(f.calls.notices.includes(OPENING_EXAMPLE));
+  assert.deepEqual(shown.at(-1), { notice: CONNECTION, count: '2', library: true }, 'the failure is shown above the saved list, never above a placeholder');
+  assert.equal(f.control('[data-pres-deck]').hidden, true, 'the library view, also after a presentation was on show when the dialog closed');
+  assert.deepEqual(Array.from(f.instance.records, (record: any) => record.id), ['mine', 'old']);
+});
+
+test('an example the downloaded file cannot open says so in the notice, and resolves false', async () => {
+  const damaged = await exampleLibrary({ open: async () => { throw new Error('This ZIP file is damaged.'); } });
+  assert.equal(await damaged.instance.openExample(), false);
+  assert.equal(String(damaged.calls.notices.at(-1)), 'Error: This ZIP file is damaged.');
+  // A network that hands out a page of its own in place of the ZIP.
+  const page = await exampleLibrary({ open: async () => null });
+  assert.equal(await page.instance.openExample(), false);
+  assert.equal(page.calls.notices.at(-1), WEBSITE);
+  assert.equal(page.calls.save + damaged.calls.save, 0);
+});
+
+test('the download is given up after 30 seconds without an answer', { timeout: 5_000 }, async () => {
+  const f = await exampleLibrary({ fetch: neverAnswered });
+  const opening = f.instance.openExample();
+  const limit = f.calls.delays.indexOf(30_000);
+  assert.ok(limit >= 0, `a 30 s limit is set, not ${f.calls.delays.join(', ')}`);
+  f.calls.timers[limit]();
+  assert.equal(await opening, false);
+  assert.equal(f.calls.notices.at(-1), CONNECTION);
+  assert.equal(f.instance.constructor.exampleStallMs, 30_000);
+});
+
+test('the limit is on standing still: a request without an answer ends after it', { timeout: 5_000 }, async () => {
+  const f = await exampleLibrary({ realTimers: true, fetch: neverAnswered });
+  f.instance.constructor.exampleStallMs = 150;
+  const started = performance.now();
+  assert.equal(await f.instance.openExample(), false);
+  const took = performance.now() - started;
+  assert.ok(took >= 140 && took < 1_000, `ended after ${took} ms`);
+  assert.equal(f.calls.notices.at(-1), CONNECTION);
+});
+
+test('a body that keeps arriving for longer than the limit opens the example', { timeout: 5_000 }, async () => {
+  const pieces = ['PK', 'part one ', 'part two ', 'part three ', 'part four ', 'part five ', 'part six ', 'end'];
+  let opened: File | undefined;
+  const f = await exampleLibrary({
+    // The answer comes after most of the limit, and so does each piece: the time starts again with each.
+    realTimers: true, fetch: async (_url, init) => { await new Promise((resolve) => setTimeout(resolve, 130)); return streamed(init, pieces, 100); },
+    open: async (file) => { opened = file; return fixtureProject({ title: 'Quantum interference — Slidev', fileName: file.name, original: file }); },
+  });
+  f.instance.constructor.exampleStallMs = 200;
+  const started = performance.now();
+  assert.equal(await f.instance.openExample(), true);
+  assert.ok(performance.now() - started > 800, 'the download took longer than the limit');
+  assert.equal(await opened!.text(), pieces.join(''), 'every piece, in order');
+  assert.equal(f.calls.save, 1);
+  assert.ok(!f.calls.notices.some((notice) => /could not be downloaded/.test(String(notice))));
+});
+
+test('a body that stops in the middle fails once it has stood still for the limit', { timeout: 5_000 }, async () => {
+  const f = await exampleLibrary({ realTimers: true, fetch: async (_url, init) => streamed(init, ['PK', 'half', 'never'], 20, 2) });
+  f.instance.constructor.exampleStallMs = 150;
+  const started = performance.now();
+  assert.equal(await f.instance.openExample(), false);
+  const took = performance.now() - started;
+  assert.ok(took >= 180 && took < 1_000, `ended after ${took} ms`);
+  assert.equal(f.calls.notices.at(-1), CONNECTION);
+  assert.equal(f.calls.open, 0);
+});
+
+test('a browser without a readable body gets the whole file under the same limit', { timeout: 5_000 }, async () => {
+  const f = await exampleLibrary({ realTimers: true, fetch: async (_url, init) => ({ ok: true, blob: () => neverAnswered('', init) }) });
+  f.instance.constructor.exampleStallMs = 150;
+  assert.equal(await f.instance.openExample(), false);
+  assert.equal(f.calls.notices.at(-1), CONNECTION);
+  const whole = await exampleLibrary({ fetch: async () => ({ ok: true, blob: async () => new Blob(['current example']) }) });
+  assert.equal(await whole.instance.openExample(), true);
+});
+
+test('the example does nothing while another presentation is opening', { timeout: 5_000 }, async () => {
+  const reading = deferred<void>();
+  const f = await exampleLibrary({ open: async (file) => { await reading.promise; return fixtureProject({ title: 'Mine', fileName: file.name, original: file }); } });
+  const chosen = f.instance.tryOpenFile(new File(['mine'], 'mine.zip'));
+  const before = f.calls.notices.length;
+  assert.equal(await f.instance.openExample(), false);
+  assert.equal(f.calls.fetches.length, 0);
+  assert.equal(f.calls.notices.length, before, 'nothing is said');
+  reading.resolve();
+  assert.equal(await chosen, true);
+  assert.equal(f.instance.active.project.title, 'Mine', 'the other presentation opens as before');
+});
+
+test('two openings of the example that overlap open it once: the first is dropped and its download stopped', { timeout: 5_000 }, async () => {
+  for (const open of [true, false]) {
+    const answers = [deferred<void>(), deferred<void>()];
+    const signals: AbortSignal[] = [];
+    const f = await exampleLibrary({
+      fetch: async (_url, init) => { const answer = answers[signals.length]; signals.push(init.signal); await answer.promise; return { ok: true, blob: async () => new Blob(['current example']) }; },
+    });
+    // From the library's own button (the dialog is open), and from the link or the workspace (it is closed).
+    f.control('[data-pres-dialog]').open = open;
+    const first = f.instance.openExample();
+    const second = f.instance.openExample();
+    assert.equal(signals.length, 2);
+    assert.equal(signals[0].aborted, true, 'the first download is stopped');
+    assert.equal(signals[1].aborted, false);
+    // The first answer comes back first, while the second is still on its way.
+    answers[0].resolve();
+    assert.equal(await first, false);
+    assert.equal(f.calls.open, 0);
+    answers[1].resolve();
+    assert.equal(await second, true);
+    assert.equal(f.calls.open, 1);
+    assert.equal(f.calls.save, 1, 'one example record');
+    assert.ok(!f.calls.notices.some((notice) => /could not|already opening/.test(String(notice))), `no error notice (${open ? 'open' : 'closed'} dialog)`);
+  }
+});
+
+test('an answer that arrives while another chosen file is still being read says nothing over it', { timeout: 5_000 }, async () => {
+  for (const answer of [() => Promise.reject(new TypeError('Failed to fetch')), async () => ({ ok: true, blob: async () => new Blob(['current example']) })]) {
+    const waiting = deferred<void>();
+    const reading = deferred<void>();
+    const f = await exampleLibrary({
+      fetch: async () => { await waiting.promise; return answer(); },
+      open: async (file) => { if (file.name === 'mine.zip') await reading.promise; return fixtureProject({ title: 'Mine', fileName: file.name, original: file }); },
+    });
+    // Chosen from the open library, which says at once that the file is being read.
+    f.control('[data-pres-dialog]').open = true;
+    const example = f.instance.openExample();
+    const chosen = f.instance.tryOpenFile(new File(['mine'], 'mine.zip'));
+    waiting.resolve();
+    assert.equal(await example, false);
+    assert.equal(f.calls.notices.at(-1), 'Opening mine.zip…', 'nothing over the file being read');
+    reading.resolve();
+    assert.equal(await chosen, true);
+    assert.equal(f.calls.open, 1, 'the example is not opened');
+    assert.equal(f.calls.save, 1);
+    assert.equal(f.instance.active.project.title, 'Mine');
+    assert.ok(!f.calls.notices.some((notice) => /could not be downloaded|already opening/.test(String(notice))));
+  }
 });
 
 test('an example that fails after the visitor has opened something else says nothing over it', async () => {

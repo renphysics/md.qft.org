@@ -159,6 +159,11 @@ export class PresentationLibrary extends HTMLElement {
    * converter's page script and starting the converter.
    */
   static readonly slidevStartLimitMs = 90_000;
+  /**
+   * The example's download is given up when it has stood still this long:
+   * no answer from the server, or no new bytes once the answer has begun.
+   */
+  static readonly exampleStallMs = 30_000;
   /** How often one playback is started again after the presentation replaced itself with a page. */
   static readonly leftRestartLimit = 3;
   private abort = new AbortController();
@@ -231,7 +236,7 @@ export class PresentationLibrary extends HTMLElement {
     click('[data-pres-open]', () => this.q<HTMLInputElement>('[data-pres-input]').click());
     click('[data-pres-close]', () => this.leave(() => this.closeDialog()));
     click('[data-pres-back]', () => this.leave(() => this.openLibrary()));
-    click('[data-pres-example]', () => this.openExample());
+    click('[data-pres-example]', async () => { await this.openExample(); });
     click('[data-pres-start-button]', () => this.start());
     // Fullscreen requests must remain directly inside the user gesture.
     this.q('[data-pres-present]').addEventListener('click', () => this.present(), { signal });
@@ -1610,27 +1615,72 @@ export class PresentationLibrary extends HTMLElement {
     this.notice('Standalone player downloaded. Open it offline and choose Start to run the slides.');
   }
 
-  async openExample(): Promise<void> {
-    if (this.busy) return;
-    this.openDialog();
+  /**
+   * Open the site's own Slidev example. It says itself, in the library's
+   * notice, when the example could not be downloaded or opened, so a caller
+   * has nothing to repeat. Resolves true when the example is on show.
+   */
+  async openExample(): Promise<boolean> {
+    if (this.busy) return false;
+    // Opened from the link or the workspace: the library as Presentations shows
+    // it, with the saved list read while the example downloads.
+    const listed = this.q<HTMLDialogElement>('[data-pres-dialog]').open ? undefined : this.openLibrary();
     this.notice('Opening the interactive Slidev example…');
     const operation = this.nextOperation();
-    let archive: Blob | undefined;
-    let unavailable = 'The example could not be downloaded. Check the internet connection and try again.';
+    const download = await this.downloadExample(this.operationAbort.signal);
+    await listed;
+    // The visitor has opened something else meanwhile, or is opening a file:
+    // neither the example nor a message about it goes over that.
+    if (operation !== this.operation || this.busy) return false;
+    if (typeof download === 'string') { this.notice(download); return false; }
+    const file = new File([download], 'quantum-interference-slidev.zip', { type: 'application/zip' });
     try {
+      if (!(await this.tryOpenFile(file))) {
+        // Not a presentation: a network that hands out a page of its own in place of the file.
+        if (operation === this.operation) this.notice('The example could not be downloaded. Try again when the website is available.');
+        return false;
+      }
+    } catch (error) { this.notice(error); return false; }
+    await this.replaceEarlierExamples(download);
+    return this.active?.project.fileName === file.name;
+  }
+
+  /**
+   * Download the example, or the sentence that says why it could not be. It
+   * is given up only when it stands still for exampleStallMs: no answer yet,
+   * or no new bytes since the last piece. A slow download that keeps
+   * arriving is never cut off. A superseded operation stops it at once.
+   */
+  private async downloadExample(superseded: AbortSignal): Promise<Blob | string> {
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    superseded.addEventListener('abort', stop, { once: true });
+    let timer: number | undefined;
+    const wait = () => { window.clearTimeout(timer); timer = window.setTimeout(stop, PresentationLibrary.exampleStallMs); };
+    try {
+      wait();
       // For about ten minutes after a new version of the site is published the
       // browser may still hold the earlier ZIP; no-cache makes it ask the server first.
-      const response = await fetch(this.dataset.exampleUrl!, { cache: 'no-cache', signal: AbortSignal.timeout(30_000) });
-      if (response.ok) archive = await response.blob();
-      else unavailable = 'The example could not be downloaded. Try again when the website is available.';
+      const response = await fetch(this.dataset.exampleUrl!, { cache: 'no-cache', signal: controller.signal });
+      if (!response.ok) return 'The example could not be downloaded. Try again when the website is available.';
+      wait();
+      const reader = response.body?.getReader();
+      // A browser without a readable body: the whole file under the same limit.
+      if (!reader) return await response.blob();
+      const pieces: Uint8Array<ArrayBuffer>[] = [];
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return new Blob(pieces);
+        pieces.push(value);
+        wait();
+      }
     } catch {
       // The browser's own words for a request that did not get through ("Failed to fetch") tell a visitor nothing.
+      return 'The example could not be downloaded. Check the internet connection and try again.';
+    } finally {
+      window.clearTimeout(timer);
+      superseded.removeEventListener('abort', stop);
     }
-    // The visitor has opened something else meanwhile: neither the example nor a message about it goes over that.
-    if (operation !== this.operation) return;
-    if (!archive) throw new Error(unavailable);
-    await this.tryOpenFile(new File([archive], 'quantum-interference-slidev.zip', { type: 'application/zip' }));
-    await this.replaceEarlierExamples(archive);
   }
 
   /**
