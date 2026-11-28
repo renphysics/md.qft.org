@@ -14,9 +14,10 @@
  * in Firefox 159, this holds every such character. Measured in Chromium 158,
  * it holds , . ; : ! ? ) ] } and /, the quotation marks ' " ‘ ’ “ ” « » ‹ ›,
  * a no-break space, a no-break hyphen, a combining mark and the full-width
- * closers except ： and ；. It does not hold a hyphen, a dash, …, %, ‰, °, ′,
- * ″, a letter, a digit, the low quotation marks ‚ and „, or the full-width
- * ： and ；: before these Chromium can still break, as before this work. The
+ * closers except ： and ；. It does not hold a hyphen, an en dash, …, %, ‰,
+ * °, ′, ″, a letter, a digit, the low quotation marks ‚ and „, or the
+ * full-width ： and ；: before these Chromium can still break, as before this
+ * work (an em dash is not kept at all: it is spaced punctuation). The
  * text is not wrapped with the box: Chromium's search (window.find and the
  * search bar) does not find a phrase that starts in text after an
  * inline-block inside an element and goes on outside it, so ", then" or

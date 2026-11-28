@@ -802,9 +802,9 @@ function detectSlidevBuild(files: DeckFiles, page: PageScan, issues: IssueList):
 /**
  * A release as Slidev writes it into the slidev:version meta: 51.8.2, or
  * 0.51.0-beta.4. The value comes from the deck's file and is quoted in a
- * sentence of the app, so nothing else counts: Slidev has only ever published
- * pre-releases named alpha.N and beta.N, and a label of free words could say
- * anything.
+ * sentence of the app, so nothing else counts: a label of free words could
+ * say anything. Slidev has only ever published pre-releases named alpha.N and
+ * beta.N; rc.N is accepted too, as the other usual form.
  */
 const SLIDEV_RELEASE = /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})(-(?:alpha|beta|rc)\.\d{1,4})?$/;
 

@@ -1676,7 +1676,7 @@ export class PresentationLibrary extends HTMLElement {
       if (!response.ok) return 'The example could not be downloaded. Try again when the website is available.';
       wait();
       const reader = response.body?.getReader();
-      // A browser without a readable body: the whole file under the same limit.
+      // A browser without a readable body: the whole file must then arrive within the limit.
       if (!reader) return await response.blob();
       const pieces: Uint8Array<ArrayBuffer>[] = [];
       for (;;) {
@@ -1723,8 +1723,9 @@ export class PresentationLibrary extends HTMLElement {
       this.records = this.records.filter((record) => !gone.has(record.id));
       this.renderLibrary();
       if (operation !== this.operation || !shown || this.active?.project !== shown || shown.id !== saved.id) return;
-      this.notice(removed.length === 1 ? 'The example was updated. It replaces the earlier copy in your library.'
-        : `The example was updated. It replaces ${removed.length} earlier copies in your library.`);
+      // True also when the current example was saved already and an earlier copy was imported after it.
+      this.notice(removed.length === 1 ? 'A newer version of the example replaces the earlier copy in your library.'
+        : `A newer version of the example replaces ${removed.length} earlier copies in your library.`);
     } catch { /* The earlier copies stay; the library can still remove them one by one. */ }
   }
 }

@@ -86,15 +86,18 @@ test('the list of example versions names the committed Starter ZIP as current, a
  * The versions of the example ZIP in the git history that leads to HEAD, newest
  * first, or a reason why the history cannot be read. --full-history also walks
  * a merged branch whose ZIP the merge did not keep: that version was committed,
- * and may have been previewed or deployed. A shallow clone gives only the
- * versions it has, so the Check workflow fetches the whole history
- * (fetch-depth: 0); a test below holds it to that.
+ * and may have been previewed or deployed. A shallow clone holds only part of
+ * the history, and a pass there would compare almost nothing: the test is
+ * skipped, with that reason. The Check workflow fetches the whole history
+ * (fetch-depth: 0), and a test below holds it to that.
  */
 function historyOfExample(root = fileURLToPath(new URL('../', import.meta.url))): { versions: { commit: string; sha256: string; size: number }[] } | { skip: string } {
   const path = 'public/slidev/interactive-physics.zip';
   if (!existsSync(join(root, '.git'))) return { skip: 'no git repository here (an exported tree)' };
   let commits: string[];
   try {
+    const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (shallow === 'true') return { skip: 'a shallow clone holds only part of the history: run npm test in a full clone' };
     commits = execFileSync('git', ['log', '--full-history', '--format=%H', 'HEAD', '--', path], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
   } catch (error) {
     return { skip: `git log failed: ${(error as Error).message.split('\n')[0]}` };

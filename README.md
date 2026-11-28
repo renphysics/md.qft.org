@@ -283,11 +283,12 @@ files, so a crafted file cannot freeze the page.
   gets a note that names the release it was built with and asks for
   `@slidev/cli` 52.14.2 or newer in its `package.json`; a Slidev 52 build of
   that kind (52.11.5 among these) still plays. Such a build can show Slidev's
-  own list of slide titles at the top right of every slide (Slidev's go-to
-  dialog shows the result of an empty search, which returns every slide
-  since fuse.js 7.3.0 of April 2026; Slidev 52.14.2 guards it). A build
-  that names no release, or names it in a form the site does not accept,
-  gets a note that the site could not tell which Slidev version made it.
+  own list of slide titles at the top right of every slide (Slidev's box for
+  jumping to a slide lists its search result even when nothing is typed, and
+  since fuse.js 7.3.0 of April 2026 that result is every slide; Slidev
+  52.14.2 lists nothing until something is typed). A build that names no
+  release, or names it in a form the site does not accept, gets a note that
+  the site could not tell which Slidev version made it.
 
 ### While it plays
 
@@ -536,14 +537,15 @@ format). Opening the site's own Slidev example removes exact copies of its
 earlier versions from the library. They are known by their content, not by
 their name (the list is in `src/lib/slidev-example-versions.ts`). A
 presentation of your own stays, even with the same file name and title. A
-starter ZIP that you downloaded from this site and opened here unchanged is
-such a copy, so an earlier version of it is replaced too. The example comes
-from the website each time it is opened (the browser asks the server whether
-its copy is still current), so opening it needs a connection. The download
-is given up only when nothing has arrived for 30 seconds, so a slow
-connection still gets it. The library then says "The example could not be
-downloaded. Check the internet connection and try again.", or, when the
-website did not give the file, "The example could not be downloaded. Try
+starter ZIP that you downloaded from this site and opened here without
+changing it counts as a copy of the example, so its earlier versions are
+removed too. The example comes from the website each time it is opened (the
+browser asks the server whether its copy is still current), so opening it
+needs a connection. The download is given up only when nothing has arrived
+for 30 seconds, so a slow connection still gets it. When it is given up, the
+library says "The example could not be downloaded. Check the internet
+connection and try again.", or, when the website did not give the file,
+"The example could not be downloaded. Try
 again when the website is available." Opening
 a saved Slidev build converts it again, which takes a few seconds. If a
 presentation cannot be saved, it stays in the library until you leave the page

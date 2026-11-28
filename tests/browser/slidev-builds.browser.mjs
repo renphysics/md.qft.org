@@ -233,7 +233,7 @@ export default async function run(t) {
     await page.locator('[data-pres-list]:not([aria-busy])').waitFor();
   });
 
-  await t.step('A build made with Slidev 51 plays, with a note in the check and in the report that asks for Slidev 52.14.2 or newer', async () => {
+  await t.step('A build that names Slidev 51.8.2 plays, with a note in the check and in the report that asks for Slidev 52.14.2 or newer', async () => {
     // The fixture with the release its index.html names rewritten, as a Slidev 51.8.2 build names it.
     const files = unzipSync(readFileSync(FIXTURE));
     const meta = '<meta property="slidev:version" content="53.1.0">';

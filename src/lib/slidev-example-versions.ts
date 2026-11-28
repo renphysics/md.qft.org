@@ -14,8 +14,8 @@
  * SHA-256 and size as CURRENT. Otherwise visitors keep their old copy for ever.
  * tests/slidev-starter.test.ts prints the new values, and checks that every
  * version of the ZIP in the git history is listed here. The Check workflow
- * fetches the whole history for that; a shallow clone holds only the versions
- * of its own commits, so run npm test in a full clone.
+ * fetches the whole history for that; in a shallow clone that test is
+ * skipped, so run npm test in a full clone.
  */
 export interface SlidevExampleVersion {
   /** SHA-256 of the ZIP, lowercase hexadecimal. */
@@ -35,9 +35,9 @@ export const CURRENT_SLIDEV_EXAMPLE: SlidevExampleVersion = Object.freeze({
  * costs nothing.
  */
 export const EARLIER_SLIDEV_EXAMPLES: readonly SlidevExampleVersion[] = Object.freeze([
-  // 03b95fa: the starter's README names Slidev 52.14.2 and holds the maintainers' step; never deployed.
+  // 03b95fa: the starter's README asks for Slidev 52.14.2; never deployed.
   { sha256: '4f1267c8d6fda356349eb2da9b5123f8c9cc5c41142daef8e13d14c9b3ab86a0', size: 1676579 },
-  // 6eadcb2: the starter's README first names a Slidev release; never deployed.
+  // 6eadcb2: the starter's README first asks for a Slidev release (52) and holds the maintainers' step; never deployed.
   { sha256: '676810d3eed2f2959d37e435e3defd486f8ba5d2aa281b0afc76d9be7f2a4804', size: 1676521 },
   // e3a069d: the styles named in the ZIP's README.txt; never deployed.
   { sha256: '6dca6c89d27ca6fa1dc626e74888dfede4e917b70e634efc53db8ce66e61eadc', size: 1676251 },

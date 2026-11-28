@@ -125,7 +125,7 @@ export default async function run(t) {
 
   await t.step('Opening the example replaces the earlier copy and says so; the package of one’s own stays', async () => {
     await openExample(t, page);
-    await until(async () => (await notice.textContent()) === 'The example was updated. It replaces the earlier copy in your library.', 'the notice about the replaced copy');
+    await until(async () => (await notice.textContent()) === 'A newer version of the example replaces the earlier copy in your library.', 'the notice about the replaced copy');
     assert.equal(await notice.isVisible(), true);
     assert.match(await page.locator('[data-pres-storage]').textContent(), /Saved in this browser/);
     await backToLibrary(page);

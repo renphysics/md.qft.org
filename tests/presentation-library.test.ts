@@ -1516,7 +1516,7 @@ function streamed(init: any, pieces: string[], gapMs: number, stopAfter = Infini
   };
 }
 
-const REPLACED_ONE = 'The example was updated. It replaces the earlier copy in your library.';
+const REPLACED_ONE = 'A newer version of the example replaces the earlier copy in your library.';
 
 test('the site’s example is fetched afresh, and once it is saved an earlier copy of it in the library is replaced', { timeout: 5_000 }, async () => {
   const f = await exampleLibrary();
@@ -1537,7 +1537,7 @@ test('the site’s example is fetched afresh, and once it is saved an earlier co
 test('several earlier copies of the example are named in the plural', { timeout: 5_000 }, async () => {
   const f = await exampleLibrary({ removeEarlier: async () => [{ id: 'old' }, { id: 'older' }] });
   await f.instance.openExample();
-  assert.equal(f.calls.notices.at(-1), 'The example was updated. It replaces 2 earlier copies in your library.');
+  assert.equal(f.calls.notices.at(-1), 'A newer version of the example replaces 2 earlier copies in your library.');
 });
 
 test('nothing is removed when the example could not be saved', { timeout: 5_000 }, async () => {
