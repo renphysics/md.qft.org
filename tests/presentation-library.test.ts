@@ -1477,12 +1477,6 @@ async function exampleLibrary(dependencies: Dependencies = {}, earlier?: string)
   return { ...f, oldVersion };
 }
 
-/** Let pending promises run until the condition holds. */
-async function until(condition: () => boolean): Promise<void> {
-  for (let turn = 0; turn < 200 && !condition(); turn += 1) await new Promise((resolve) => setImmediate(resolve));
-  assert.ok(condition(), 'the condition was met');
-}
-
 const REPLACED_ONE = 'The example was updated. It replaces the earlier copy in your library.';
 
 test('the site’s example is fetched afresh, and once it is saved an earlier copy of it in the library is replaced', async () => {
@@ -1524,6 +1518,19 @@ test('nothing is removed when the fetched example is itself an earlier version, 
   assert.notEqual(f.calls.notices.at(-1), REPLACED_ONE);
 });
 
+test('an example that cannot be fetched says so in plain words, and nothing is removed', async () => {
+  // The browser's own "Failed to fetch" told a visitor nothing; since the example is fetched afresh, an offline visitor meets it more often.
+  const offline = await exampleLibrary({ fetch: async () => { throw new TypeError('Failed to fetch'); } });
+  await assert.rejects(offline.instance.openExample(), { message: 'The example could not be downloaded. Check the internet connection and try again.' });
+  assert.equal(offline.calls.removals.length, 0);
+  assert.deepEqual(Array.from(offline.instance.records, (record: any) => record.id), ['old']);
+  const cut = await exampleLibrary({ fetch: async () => ({ ok: true, blob: async () => { throw new TypeError('network error'); } }) });
+  await assert.rejects(cut.instance.openExample(), { message: 'The example could not be downloaded. Check the internet connection and try again.' });
+  const refused = await exampleLibrary({ fetch: async () => ({ ok: false, blob: async () => new Blob(['not found']) }) });
+  await assert.rejects(refused.instance.openExample(), { message: 'The example could not be downloaded. Try again when the website is available.' });
+  assert.equal(refused.calls.removals.length, 0);
+});
+
 test('a second opening of the current example changes nothing and says nothing more', async () => {
   const f = await exampleLibrary({
     save: async (input) => ({ info: { id: 'saved', title: input.title, engine: 'slidev' }, existing: true }),
@@ -1550,9 +1557,12 @@ test('entries of the earlier-versions attribute in any other form are ignored', 
 
 test('the notice does not cover a presentation opened while the earlier copies were removed', async () => {
   const removal = deferred<unknown>();
-  const f = await exampleLibrary({ removeEarlier: () => removal.promise });
+  // The removal itself says when it has begun, so the test does not have to guess how long hashing takes.
+  const begun = deferred<void>();
+  const f = await exampleLibrary({ removeEarlier: () => { begun.resolve(); return removal.promise; } });
   const opening = f.instance.openExample();
-  await until(() => f.calls.removals.length === 1);
+  await begun.promise;
+  assert.equal(f.calls.removals.length, 1);
   f.instance.nextOperation();
   f.instance.active = { project: revealProject(), playable: revealPlayable() };
   removal.resolve([{ id: 'old' }]);

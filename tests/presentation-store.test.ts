@@ -429,6 +429,53 @@ describe('removing earlier copies of the site\'s own example', { concurrency: fa
     assert.deepEqual((await listPresentations()).map((item) => item.id).sort(), [infos[2].id, current.id].sort());
   });
 
+  it('checks each record again inside the removal: one that another tab edited or removed in the meantime is left alone', async () => {
+    // A first-release record has no stored hash, so comparing it hashes its archive, which takes time.
+    // In that time another tab saves edits to a second matching record and removes a third.
+    const old = await example('Version one');
+    const unhashed = { id: 'first', title: 'Quantum interference — Slidev', engine: 'slidev', fileName: 'quantum-interference-slidev.zip', archiveSize: old.archive.size, createdAt: 1, updatedAt: 2 };
+    await seedVersion1([{ info: unhashed, archive: { id: 'first', archive: old.archive } }]);
+    const deck = await revealDeck();
+    const edited = (await saveDeck(deck)).info;
+    // Other sizes than the first record's: saving a file of the same size would hash that record now.
+    const gone = await savePresentation(await example('A third version'));
+    const current = await savePresentation(await example('The current version'));
+    assert.equal((await raw('presentations', 'first')).hash, undefined, 'the first-release record is still without a hash');
+    const versions = [await version(old.archive), await version(deck.archive), { sha256: gone.hash!, size: gone.archiveSize }];
+
+    const subtle = globalThis.crypto.subtle;
+    const digest = subtle.digest.bind(subtle);
+    let meanwhile = false;
+    (subtle as any).digest = async (...parameters: Parameters<SubtleCrypto['digest']>) => {
+      if (!meanwhile) {
+        meanwhile = true;
+        await updateDeckEdits(edited.id, { 'index.html': '<p>Changed in another tab</p>' });
+        await deletePresentation(gone.id);
+      }
+      return digest(...parameters);
+    };
+    let removed;
+    try { removed = await removeEarlierCopies(versions, current.id); }
+    finally { delete (subtle as any).digest; }
+
+    assert.ok(meanwhile, 'the other tab did its work while the first record was compared');
+    assert.deepEqual(removed.map((item) => item.id), ['first'], 'only the record that still is an earlier version is removed, and reported');
+    assert.deepEqual((await getPresentation(edited.id))?.edits, { 'index.html': '<p>Changed in another tab</p>' }, 'the record edited in the meantime stays, with its edits');
+    assert.deepEqual((await listPresentations()).map((item) => item.id).sort(), [current.id, edited.id].sort());
+  });
+
+  it('removes every record of the same earlier version', async () => {
+    const old = await example('Version one');
+    const first = await savePresentation(old);
+    // A second record with the same bytes, as a copy saved by the first release and one saved later can be.
+    await rawPut('presentations', { ...first, id: 'twin', createdAt: 5, updatedAt: 5 });
+    await rawPut('archives', { id: 'twin', archive: old.archive });
+    const current = await savePresentation(await example('Version two'));
+    const removed = await removeEarlierCopies([await version(old.archive)], current.id);
+    assert.deepEqual(removed.map((item) => item.id).sort(), [first.id, 'twin'].sort());
+    assert.deepEqual((await listPresentations()).map((item) => item.id), [current.id]);
+  });
+
   it('matches by size as well as by digest, and ignores malformed versions', async () => {
     const old = await example('Version one');
     const info = await savePresentation(old);

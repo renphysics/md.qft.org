@@ -520,6 +520,7 @@ export async function removeEarlierCopies(versions: readonly ArchiveVersion[], k
     if (isHash(version?.sha256) && Number.isSafeInteger(version.size) && version.size > 0) sizes.set(version.sha256, version.size);
   }
   if (!sizes.size) return [];
+  const knownSizes = new Set(sizes.values());
   const matches = (hash: string | undefined, size: number) => hash !== undefined && sizes.get(hash) === size;
   const { presentations } = await listPresentationsDetailed();
   // Each candidate with the hash it was matched by, checked again when it is removed.
@@ -530,7 +531,7 @@ export async function removeEarlierCopies(versions: readonly ArchiveVersion[], k
       if (matches(candidate.hash, candidate.archiveSize)) found.push({ info: candidate, hash: candidate.hash });
       continue;
     }
-    if (![...sizes.values()].includes(candidate.archiveSize)) continue;
+    if (!knownSizes.has(candidate.archiveSize)) continue;
     let saved: StoredPresentation | undefined;
     try { saved = await getPresentation(candidate.id); } catch { continue; }
     if (!saved || saved.edits || saved.editsUnreadable) continue;

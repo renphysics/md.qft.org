@@ -1,7 +1,9 @@
 /**
  * The site's own Slidev example (public/slidev/interactive-physics.zip) by
  * content: the SHA-256 and byte size of the ZIP the site ships now, and of
- * every earlier version of it in this repository's history. When the example
+ * every earlier version of it in the history that led to this one (a version
+ * on a branch that was never merged is not listed: the site was never
+ * published from such a branch, so no visitor has it). When the example
  * is opened, a copy of an earlier version that a visitor saved in the browser
  * is replaced by the current one (presentation-library.ts). A package of the
  * visitor's own is never matched, whatever its name or title: only these
