@@ -87,8 +87,8 @@ test('the list of example versions names the committed Starter ZIP as current, a
  * first, or a reason why the history cannot be read. --full-history also walks
  * a merged branch whose ZIP the merge did not keep: that version was committed,
  * and may have been previewed or deployed. A shallow clone gives only the
- * versions it has: the CI checkout has depth 1, so there this test checks only
- * HEAD's ZIP, and only a run in a full clone checks the whole history.
+ * versions it has, so the Check workflow fetches the whole history
+ * (fetch-depth: 0); a test below holds it to that.
  */
 function historyOfExample(root = fileURLToPath(new URL('../', import.meta.url))): { versions: { commit: string; sha256: string; size: number }[] } | { skip: string } {
   const path = 'public/slidev/interactive-physics.zip';
@@ -157,6 +157,12 @@ test('the history of the example includes a merged branch whose ZIP the merge di
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('the Check workflow fetches the whole history, so that every version of the example is compared there', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/check.yml', import.meta.url), 'utf8');
+  const checkout = /uses: actions\/checkout@[^\n]*\n\s+with:\n((?:\s+[^\n-][^\n]*\n)+)/.exec(workflow)?.[1] ?? '';
+  assert.match(checkout, /^\s+fetch-depth: 0$/m, 'with a shallow checkout the history test sees only the last commit and can no longer notice a version that was dropped from the list');
 });
 
 /** A text as a regular expression that matches exactly that text. */
