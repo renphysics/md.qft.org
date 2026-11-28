@@ -16,7 +16,7 @@ Built with Astro, CodeMirror, markdown-it, KaTeX, and reveal.js. The application
 - Search saved document titles and text.
 - Choose **Clean**, **Study Notes**, or **Academic** presentation for PDF and HTML. Adjust paper size, orientation, margins, text size, spacing, optional author, contents, and major-section page breaks.
 - Write in a CodeMirror editor with line numbers, undo/redo, find and replace, and adjustable text size. Switch between split view, editor, and preview; resize the panes and toggle synchronized scrolling.
-- Use inline and display mathematics with `$…$`, `$$…$$`, `\(…\)`, and `\[…\]`.
+- Use inline and display mathematics with `$…$`, `$$…$$`, `\(…\)`, and `\[…\]`. A comma, a full stop or a closing bracket written directly after an inline formula stays on the formula's line, and an opening bracket before it too.
 - Insert PNG, JPEG, WebP, and GIF pictures through **Insert image**, clipboard paste, or drag and drop. Pictures save with the draft without filling its Markdown with base64 text.
 - Switch between **Document** and **Slides** without adding another toolbar. Use `---` slide breaks, Paper/Midnight/Academic themes, 16:9 or 4:3 proportions, and fullscreen **Present** playback.
 - Insert interactive wave-packet, Bloch-sphere, effective-potential, and interference demonstrations, or add a self-contained HTML/CSS/JavaScript demo. Run each explicitly inside an isolated frame.
