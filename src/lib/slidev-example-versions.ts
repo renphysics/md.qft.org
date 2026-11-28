@@ -9,13 +9,14 @@
  * (presentation-library.ts). A package of the visitor's own is never matched,
  * whatever its name or title: only these exact bytes are.
  *
- * After rebuilding the ZIP from tools/slidev (tools/slidev/README.md says how),
- * move the CURRENT entry to the start of EARLIER, then enter the new ZIP's
- * SHA-256 and size as CURRENT. Otherwise visitors keep their old copy for ever.
- * tests/slidev-starter.test.ts prints the new values, and checks that every
- * version of the ZIP in the git history is listed here. The Check workflow
- * fetches the whole history for that; in a shallow clone that test is
- * skipped, so run npm test in a full clone.
+ * After rebuilding the ZIP from tools/slidev (the header of
+ * tests/slidev-starter.test.ts gives the commands), move the CURRENT entry to
+ * the start of EARLIER, then enter the new ZIP's SHA-256 and size as CURRENT.
+ * Otherwise visitors keep their old copy for ever. That test file prints the
+ * new values, and checks that every version of the ZIP in the git history is
+ * listed here, newest first. The Check workflow fetches the whole history for
+ * that; in a shallow clone the test is skipped, so run npm test in a full
+ * clone.
  */
 export interface SlidevExampleVersion {
   /** SHA-256 of the ZIP, lowercase hexadecimal. */
@@ -26,7 +27,7 @@ export interface SlidevExampleVersion {
 
 /** The example that the site ships now. */
 export const CURRENT_SLIDEV_EXAMPLE: SlidevExampleVersion = Object.freeze({
-  sha256: '03e7fad97bda92bb7ae83a05112a45106f840c66cd19784b372a4219e8aea9c2', size: 1676373,
+  sha256: '28295da1c0e4ef13cac70bebd2475558696d8eb31659260faba80b8bea9272a0', size: 1676314,
 });
 
 /**
@@ -35,6 +36,8 @@ export const CURRENT_SLIDEV_EXAMPLE: SlidevExampleVersion = Object.freeze({
  * costs nothing.
  */
 export const EARLIER_SLIDEV_EXAMPLES: readonly SlidevExampleVersion[] = Object.freeze([
+  // ab612e4: the maintainers' step taken out of the starter's README, but for one sentence; never deployed.
+  { sha256: '03e7fad97bda92bb7ae83a05112a45106f840c66cd19784b372a4219e8aea9c2', size: 1676373 },
   // 03b95fa: the starter's README asks for Slidev 52.14.2; never deployed.
   { sha256: '4f1267c8d6fda356349eb2da9b5123f8c9cc5c41142daef8e13d14c9b3ab86a0', size: 1676579 },
   // 6eadcb2: the starter's README first asks for a Slidev release (52) and holds the maintainers' step; never deployed.
