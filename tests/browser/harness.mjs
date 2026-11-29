@@ -112,6 +112,9 @@ export async function startPreview() {
   return server;
 }
 
+/** The title that the presentation dialog shows for the site's own Slidev example. */
+const EXAMPLE_TITLE = 'Quantum interference — Slidev';
+
 /** In the page: the SHA-256 of every archive that the presentation library has saved in this browser. */
 async function savedArchiveDigests() {
   const name = (await indexedDB.databases()).map(entry => entry.name).find(entry => entry?.startsWith('qft-presentations'));
@@ -256,8 +259,10 @@ export class SuiteContext {
    * aside a report that this one request was aborted (see the class
    * comment), whether the report has come already or comes later. A request
    * from another page, or an earlier or later one from this page, is not
-   * covered. Call it only once the page shows the example open: an example
-   * that an earlier step saved does not show that this request brought it.
+   * covered. The page must show the example open: an example that an
+   * earlier step saved does not show that this request brought it. One case
+   * is not told apart: the example saved and on show from an earlier
+   * request, and a later request that was answered and then stopped.
    */
   async exampleDelivered(page, { timeout = 20_000 } = {}) {
     const url = new URL('slidev/interactive-physics.zip', this.baseUrl).href;
@@ -266,6 +271,7 @@ export class SuiteContext {
     // 304: the browser asked whether its copy is still current, and it is.
     const answered = await request.response();
     assert.ok(answered && [200, 304].includes(answered.status()), 'the request for the example was answered');
+    assert.equal(await page.locator('[data-pres-title]').textContent(), EXAMPLE_TITLE, 'the page shows the example open');
     const answer = await fetch(url);
     assert.equal(answer.status, 200, url);
     const served = createHash('sha256').update(Buffer.from(await answer.arrayBuffer())).digest('hex');

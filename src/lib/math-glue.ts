@@ -30,11 +30,11 @@
  * ¿ ¡, quotation marks, a no-break space; the 16 nearest). The word before
  * them is not kept: a kept word could not be broken where it does not fit.
  * (A line seldom ends between a letter and such a mark anyway: only before
- * a full-width bracket, or where the page must break a word that is too
- * long. The mark then goes to the next line with the formula.) Where a
- * letter or digit touches the formula instead, as the 2 in 2π, that run of
- * Latin, Greek or Cyrillic letters or digits is kept, when it is at most 16
- * characters.
+ * a full-width bracket, or where the word, the mark and the first box
+ * together do not fit on a line. The mark then goes to the next line with
+ * the formula.) Where a letter or digit touches the formula instead, as the
+ * 2 in 2π, that run of Latin, Greek or Cyrillic letters or digits is kept,
+ * when it is at most 16 characters.
  *
  * A formula of one box is kept whole; the boxes between the first and the
  * last wrap as before. A formula with a line break of its own (written with
@@ -54,7 +54,11 @@
  * - When what stays together does not fit on one line (the last box and the
  *   mark after it; for a formula of one box also the mark kept before it,
  *   and the word that no browser parts from that mark), the mark after can
- *   still go to the next line, as before.
+ *   still go to the next line. With an opening mark kept before a formula of
+ *   one box, this also happens where the box and the mark after it alone
+ *   would fit. Before this work the opening mark was then left at the end
+ *   of the line above, and the mark after stayed with the formula: one of
+ *   the two has to go, and the opening mark is the one that is kept.
  * - Before a formula the kept text and the first box are one piece that is
  *   not broken. A first box that nearly fills its line sticks out by the
  *   width of the kept text (in Firefox also by the last letter of a word
@@ -68,7 +72,9 @@
  *   mark stay together, as words joined that way do. A long row of them has
  *   no place where a line may end: Chromium breaks it only where it must,
  *   in Firefox it sticks out, and a table column cannot become narrower
- *   than the whole row.
+ *   than the whole row. In Firefox a table column also cannot become
+ *   narrower than a row of formulas joined by hyphens, although a
+ *   paragraph wraps such a row.
  * - In slides, the text that Reveal.js keeps for screen readers has a space
  *   between a word and a kept opening mark ("f (" for "f(").
  * - Safari was not tested.

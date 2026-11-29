@@ -175,7 +175,7 @@ export class PresentationLibrary extends HTMLElement {
   private listing: Promise<void> = Promise.resolve();
   /** What the last read of the saved list said about records it could not read, or nothing. */
   private unread = '';
-  /** While the example downloads: aborted when the visitor chooses a file meanwhile. */
+  /** While the example is on its way (its download, and the wait for the saved list): aborted when the visitor chooses a file meanwhile. */
   private exampleChoice?: AbortController;
   /** Decks that could not be saved: compressed bytes only, bounded below. */
   private temporary = new Map<string, LibraryRecord>();

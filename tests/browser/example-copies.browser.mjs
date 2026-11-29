@@ -70,11 +70,11 @@ function shownMessages(page) {
 /**
  * Take out of the suite's record the example downloads this suite failed or
  * stopped on purpose, after checking that there are exactly `count` of them
- * (or, with `atMost`, no more than that); any other failed request is still
- * reported.
+ * (or, with `atMost`, no more than that; with `step`, only those of that
+ * step); any other failed request is still reported.
  */
-function setAsideFailedExample(t, count, { error = 'net::ERR_FAILED', atMost = false } = {}) {
-  const failed = t.failedRequests.filter((request) => request.error === error && /\/slidev\/interactive-physics\.zip$/.test(request.url));
+function setAsideFailedExample(t, count, { error = 'net::ERR_FAILED', atMost = false, step } = {}) {
+  const failed = t.failedRequests.filter((request) => request.error === error && /\/slidev\/interactive-physics\.zip$/.test(request.url) && (!step || request.step === step));
   if (atMost) assert.ok(failed.length <= count, `no more than ${count} such report of the example download`);
   else assert.equal(failed.length, count, 'the example download, failed on purpose');
   t.failedRequests.splice(0, t.failedRequests.length, ...t.failedRequests.filter((request) => !failed.includes(request)));
@@ -287,6 +287,6 @@ export default async function run(t) {
     // The example arrived in full each time and was then not wanted. Some builds of the browser report such a download as
     // aborted (the harness's class comment tells of it); with nothing saved there is no proof to give, and the stop was on purpose.
     await sleep(300);
-    setAsideFailedExample(t, 2, { error: 'net::ERR_ABORTED', atMost: true });
+    setAsideFailedExample(t, 2, { error: 'net::ERR_ABORTED', atMost: true, step: t.currentStep });
   });
 }

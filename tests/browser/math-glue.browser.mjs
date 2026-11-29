@@ -18,7 +18,7 @@ import { until } from './harness.mjs';
 
 export const title = 'Text beside inline formulas';
 
-// [name, text before, formula, text after, what happens to the text after]
+// [name, text before, formula, text after, what happens to the text after, what is kept before the formula]
 // 'held': the last box does not wrap, and Chromium 158 was measured not to
 // break before such a character after it (, . ; : ! ? ) ] } and /, the
 // quotation marks ' " ‘ ’ “ ” « » ‹ ›, a no-break space, the full-width
@@ -27,7 +27,8 @@ export const title = 'Text beside inline formulas';
 // hyphen, a letter, a digit, % or °, the low quotation marks ‚ and „, and
 // the full-width ： and ；, as it did before (see math-glue.ts). false: the
 // text after is not kept. The text before is kept when it ends in an opening
-// mark or a digit.
+// mark or a digit: its last character, unless the sixth entry names more
+// (two marks, or a run of digits).
 const CASES = [
   ['first example', 'If a quantity $N(t)$ grows at a constant proportional rate ', 'r', ', then', 'held'],
   ['full stop', 'the solution is ', 'N(t)=N_0e^{rt}', '. Positive values give growth', 'held'],
@@ -68,11 +69,15 @@ const CASES = [
   ['low quotation mark', 'der Wert der Energie ist hier dann ', 'E', '„ und so geht der Satz weiter', 'loose'],
   // The word before an opening bracket is not kept; the bracket is.
   ['word and bracket', 'we then take the value of the function f(', 'x', ') at this point of the line', 'held'],
+  // Every opening mark that touches the formula is kept, and every digit of a run that touches it.
+  ['two marks', 'so heißt es dann im Text an dieser Stelle („', 'x', '“) und der Satz geht weiter', 'held', '(„'],
+  ['two digits', 'six full turns are then an angle of 12', '\\(\\pi\\)', ' radians in these units', false, '12'],
 ];
 const SOURCE = `# Text beside formulas\n\n${CASES.map(([, before, tex, after]) => `${before}${tex.startsWith('\\(') ? tex : `$${tex}$`}${after}`).join('\n\n')}\n`;
 // The first case has a formula of its own, of one box, before the one that is measured.
-const MEASURED = CASES.map(([name, before, , after, kept]) => ({
-  name, before: before.replace(/\$[^$]*\$/g, ''), after, keepBefore: /[([{\d„“»（]$/.test(before), keepAfter: kept === 'held', holdBox: Boolean(kept), skipBoxes: /\$/.test(before) ? 1 : 0,
+const MEASURED = CASES.map(([name, before, , after, kept, keptBefore]) => ({
+  name, before: before.replace(/\$[^$]*\$/g, ''), after, keepBefore: /[([{\d„“»（]$/.test(before), keptBefore: keptBefore ?? (/[([{\d„“»（]$/.test(before) ? before.slice(-1) : ''),
+  keepAfter: kept === 'held', holdBox: Boolean(kept), skipBoxes: /\$/.test(before) ? 1 : 0,
 }));
 
 /**
@@ -99,17 +104,16 @@ function sweep({ paragraphs: selector, sizer, widths, cases, match }) {
       const katex = [...keep.childNodes].findIndex((node) => node.nodeType === 1 && node.classList.contains('katex'));
       if (katex < 0 || katex !== keep.childNodes.length - 1) found.markup.push(`${cases[index].name}: something after the formula in a kept span`);
     }
-    // A kept span holds, before its formula, exactly the mark or the digit that touches the formula: not the word before it.
+    // A kept span holds, before its formula, exactly the marks or the digits that touch the formula: not the word before them.
     const kept = [...p.querySelectorAll('.math-keep')].map((keep) => [...keep.childNodes].filter((node) => node.nodeType === 3).map((node) => node.data).join(''));
-    const expectedKept = cases[index].keepBefore ? [cases[index].before.slice(-1)] : [];
+    const expectedKept = cases[index].keptBefore ? [cases[index].keptBefore] : [];
     if (JSON.stringify(kept) !== JSON.stringify(expectedKept)) found.markup.push(`${cases[index].name}: kept before the formula ${JSON.stringify(kept)}, not ${JSON.stringify(expectedKept)}`);
     // Two elements that do not wrap never stand side by side in one formula, as Firefox does not break between them:
     // after a kept span comes text, or a part that wraps, or a <wbr>. An element without text between them changes nothing.
     for (const keep of p.querySelectorAll('.math-keep')) {
       let next = keep.nextSibling;
-      let breakable = false;
-      while (next && next.nodeType === 1 && !next.classList.contains('katex')) { breakable ||= next.localName === 'wbr'; next = next.nextSibling; }
-      if (next?.nodeType === 1 && getComputedStyle(next).whiteSpace === 'nowrap' && !breakable) found.markup.push(`${cases[index].name}: two elements that do not wrap stand side by side`);
+      while (next && next.nodeType === 1 && next.localName !== 'wbr' && !next.textContent) next = next.nextSibling;
+      if (next?.nodeType === 1 && next.localName !== 'wbr' && getComputedStyle(next).whiteSpace === 'nowrap') found.markup.push(`${cases[index].name}: two elements that do not wrap stand side by side`);
     }
     // The text after the formula is ordinary text; when it is kept, the last box's own KaTeX span does not wrap.
     const boxes = [...p.querySelectorAll('.katex-html > .katex-base')];

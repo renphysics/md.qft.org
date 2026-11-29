@@ -126,6 +126,13 @@ describe('deck check report', () => {
       assert.match(report, /^Rules for this player: /m);
       assert.match(report.split('\n').at(-1)!, /^Reply: fix the notes above in the Slidev project, run "npx slidev build" again/);
     }
+    // A warning that the report does not list (it lists the first 40 notes) cannot be pointed at: the whole request comes back.
+    const many = Array.from({ length: 40 }, (_, index) => ({ code: 'external-icon', severity: 'info' as const, message: `Note ${index + 1}.` }));
+    const cut = formatDeckReport({ kind: 'slidev-build', engine: 'slidev', issues: [...many, unknown] });
+    assert.doesNotMatch(cut, /slidev-version-unknown/);
+    assert.match(cut, /^- 1 more notes not listed$/m);
+    assert.match(cut.split('\n').at(-1)!, /^Reply: fix the notes above in the Slidev project/);
+    assert.equal(formatDeckReport({ kind: 'slidev-build', engine: 'slidev', issues: [...many.slice(1), unknown] }).split('\n').at(-1), OPEN, 'listed as the last of forty, it is above');
     // Without such a warning nothing is left open.
     assert.equal(formatDeckReport({ kind: 'slidev-build', engine: 'slidev', issues: [{ code: 'slidev-build-with-source', severity: 'info', message: 'Playing the built presentation.' }] }).split('\n').at(-1), 'Reply: no changes are needed for playback.');
   });

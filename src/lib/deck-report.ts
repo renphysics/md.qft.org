@@ -266,7 +266,8 @@ export function formatDeckReport(input: DeckReportInput): string {
     lines.push(SITE_SIDE_REPLY);
     return lines.join('\n');
   }
-  const conditional = input.issues.filter((issue) => issue.severity === 'warning' && CONDITIONAL_CODES.has(issue.code)).length;
+  // Counted among the notes that the report lists: "the warning above" must be above.
+  const conditional = issues.filter((issue) => issue.severity === 'warning' && CONDITIONAL_CODES.has(issue.code)).length;
   const needsChanges = errors + (warnings - conditional) + runtime.length > 0 || input.stalled !== undefined;
   if (needsChanges && input.kind === 'reveal') lines.push(REVEAL_RULES);
   if (needsChanges && input.kind === 'html') lines.push(HTML_RULES);
