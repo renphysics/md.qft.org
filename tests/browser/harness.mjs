@@ -259,10 +259,11 @@ export class SuiteContext {
    * aside a report that this one request was aborted (see the class
    * comment), whether the report has come already or comes later. A request
    * from another page, or an earlier or later one from this page, is not
-   * covered. The page must show the example open: an example that an
-   * earlier step saved does not show that this request brought it. One case
-   * is not told apart: the example saved and on show from an earlier
-   * request, and a later request that was answered and then stopped.
+   * covered. The dialog's title must be the example's (its text is read,
+   * whether or not the dialog is open): an example that an earlier step
+   * saved does not show that this request brought it. One case is not told
+   * apart: the example saved and on show from an earlier request, and a
+   * later request that was answered and then stopped.
    */
   async exampleDelivered(page, { timeout = 20_000 } = {}) {
     const url = new URL('slidev/interactive-physics.zip', this.baseUrl).href;

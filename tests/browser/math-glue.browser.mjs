@@ -112,7 +112,8 @@ function sweep({ paragraphs: selector, sizer, widths, cases, match }) {
     // after a kept span comes text, or a part that wraps, or a <wbr>. An element without text between them changes nothing.
     for (const keep of p.querySelectorAll('.math-keep')) {
       let next = keep.nextSibling;
-      while (next && next.nodeType === 1 && next.localName !== 'wbr' && !next.textContent) next = next.nextSibling;
+      // A comment, like an element without text, gives a line no place to break.
+      while (next && (next.nodeType === 8 || (next.nodeType === 1 && next.localName !== 'wbr' && !next.textContent))) next = next.nextSibling;
       if (next?.nodeType === 1 && next.localName !== 'wbr' && getComputedStyle(next).whiteSpace === 'nowrap') found.markup.push(`${cases[index].name}: two elements that do not wrap stand side by side`);
     }
     // The text after the formula is ordinary text; when it is kept, the last box's own KaTeX span does not wrap.

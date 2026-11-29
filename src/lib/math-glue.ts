@@ -30,11 +30,12 @@
  * ¿ ¡, quotation marks, a no-break space; the 16 nearest). The word before
  * them is not kept: a kept word could not be broken where it does not fit.
  * (A line seldom ends between a letter and such a mark anyway: only before
- * a full-width bracket, or where the word, the mark and the first box
- * together do not fit on a line. The mark then goes to the next line with
- * the formula.) Where a letter or digit touches the formula instead, as the
- * 2 in 2π, that run of Latin, Greek or Cyrillic letters or digits is kept,
- * when it is at most 16 characters.
+ * a full-width bracket, or, in Chromium, where the word, the mark and the
+ * first box together do not fit on a line. The mark then goes to the next
+ * line with the formula. In Firefox the word is broken before its last
+ * letter in that case.) Where a letter or digit touches the formula
+ * instead, as the 2 in 2π, that run of Latin, Greek or Cyrillic letters or
+ * digits is kept, when it is at most 16 characters.
  *
  * A formula of one box is kept whole; the boxes between the first and the
  * last wrap as before. A formula with a line break of its own (written with
