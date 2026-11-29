@@ -16,6 +16,11 @@
  * A download that is stopped on purpose is held back before any answer.
  * Stopped after its first piece, it could already have arrived whole (a
  * local server sends 1.6 MB at once), and then the browser reports nothing.
+ *
+ * Where a step needs a request that was answered, the page reads the whole
+ * file with a script of its own. Whatever a browser reports about those
+ * requests of the suite itself is left out of the count: the runner's
+ * browser reported even a request for the headers alone as aborted.
  */
 import assert from 'node:assert/strict';
 import { strToU8, zipSync } from 'fflate';
@@ -54,9 +59,14 @@ function ownPackage() {
   }));
 }
 
-/** In the page: ask for the example's headers only; the status of the answer. */
-function asked(page, url) {
-  return page.evaluate(async (target) => (await fetch(target, { method: 'HEAD', cache: 'no-store' })).status, url);
+/** The suite's own requests that were answered: what a browser reports about them is not counted. */
+const answeredByTheSuite = new WeakSet();
+
+/** In the page: read the whole example with a script of the page's own, so that the page's latest request for it was answered. */
+async function readWhole(inner, page, url) {
+  const size = await page.evaluate(async (target) => (await (await fetch(target, { cache: 'no-store' })).blob()).size, url);
+  assert.ok(size > 1_000_000, `the whole example was read (${size} bytes)`);
+  answeredByTheSuite.add(inner.latestRequests.get(page).get(url));
 }
 
 /** Hand a request to the harness's listener as failed with `error`, as the browser would report it. */
@@ -73,6 +83,8 @@ export default async function run(t) {
   const url = new URL('slidev/interactive-physics.zip', t.baseUrl).href;
   const aborted = 'net::ERR_ABORTED interactive-physics.zip';
   const failed = 'net::ERR_FAILED interactive-physics.zip';
+  /** The failed requests that count: all but reports about the suite's own answered requests. */
+  const counted = () => inner.failedRequests.filter((record) => !answeredByTheSuite.has(record.request));
   try {
     const { page } = await inner.newPage();
     await inner.openWorkspace(page);
@@ -80,13 +92,13 @@ export default async function run(t) {
 
     await t.step('No proof for a page that has not asked for the example, does not show it, was never answered, or shows a package of one’s own with its title', async () => {
       await assert.rejects(inner.exampleDelivered(page), /this page has asked for the example/);
-      // The page asks for the file and is answered (a request for the headers only, so that nothing can be cut off), but shows no presentation.
-      assert.equal(await asked(page, url), 200);
+      // The page asks for the file and is answered, but shows no presentation.
+      await readWhole(inner, page, url);
       await assert.rejects(inner.exampleDelivered(page, { timeout: 1_500 }), /the page shows the example open/);
-      assert.deepEqual(inner.failedRequests, [], 'a request that was answered is no failed request');
+      assert.deepEqual(counted(), []);
       // A download that the page stops before it is answered.
       assert.equal(await stoppedDownload(page, url), 'AbortError');
-      await until(() => inner.failedRequests.length === 1, 'the report of the stopped download', 5_000);
+      await until(() => counted().length === 1, 'the report of the stopped download', 5_000);
       await assert.rejects(inner.exampleDelivered(page), /the request for the example was answered/);
       // A package of one's own with the example's title is on show, and the page was answered: the saved archive is not the file on the server.
       await page.locator('[data-open-presentations]').click();
@@ -94,9 +106,9 @@ export default async function run(t) {
       await page.locator('[data-pres-input]').setInputFiles({ name: 'quantum-interference-slidev.zip', mimeType: 'application/zip', buffer: ownPackage() });
       await until(async () => /Saved in this browser/.test(await page.locator('[data-pres-storage]').textContent()), 'the package of one’s own to be saved');
       assert.equal(await page.locator('[data-pres-title]').textContent(), EXAMPLE_TITLE);
-      assert.equal(await asked(page, url), 200);
+      await readWhole(inner, page, url);
       await assert.rejects(inner.exampleDelivered(page, { timeout: 1_500 }), /Timed out: the example to be saved/);
-      assert.deepEqual(short(inner.failedRequests), [aborted], 'the stopped download is a failed request');
+      assert.deepEqual(short(counted()), [aborted], 'the stopped download is a failed request');
       assert.deepEqual(inner.deliveredDespiteAbort, []);
     });
 
@@ -108,19 +120,19 @@ export default async function run(t) {
       await page.locator('[data-pres-start-button]').waitFor({ state: 'visible', timeout: 30_000 });
       await until(async () => (await page.locator('[data-pres-title]').textContent()) === EXAMPLE_TITLE, 'the example to open');
       proved = inner.latestRequests.get(page).get(url);
-      assert.equal(proved.method(), 'GET', 'the library’s own download is the page’s latest request for the example');
+      assert.ok(!answeredByTheSuite.has(proved), 'the library’s own download is the page’s latest request for the example');
       // Before the proof is asked for, the browser reports the request as aborted (GitHub's runner does that), and once with another error.
-      const counted = inner.failedRequests.length;
+      const sofar = counted().length;
       reportAsFailed(page, proved, 'net::ERR_ABORTED');
       reportAsFailed(page, proved, 'net::ERR_FAILED');
-      assert.equal(inner.failedRequests.length, counted + 2, 'until the proof, both count as failed');
+      assert.equal(counted().length, sofar + 2, 'until the proof, both count as failed');
       const before = inner.deliveredDespiteAbort.length;
       await inner.exampleDelivered(page);
       assert.ok(inner.deliveredRequests.has(proved));
       // One report here; one more where the browser itself reports this request so.
       const aside = short(inner.deliveredDespiteAbort.slice(before));
       assert.ok(aside.length >= 1 && aside.every((entry) => entry === aborted), JSON.stringify(aside));
-      assert.deepEqual(short(inner.failedRequests), [aborted, failed], 'the download stopped earlier and the other error are not covered by the proof');
+      assert.deepEqual(short(counted()), [aborted, failed], 'the download stopped earlier and the other error are not covered by the proof');
     });
 
     await t.step('A report that the proved request was aborted is set aside also when it comes after the proof; any other error for it is not', async () => {
@@ -128,23 +140,23 @@ export default async function run(t) {
       reportAsFailed(page, proved, 'net::ERR_ABORTED');
       const aside = short(inner.deliveredDespiteAbort.slice(before));
       assert.ok(aside.length >= 1 && aside.every((entry) => entry === aborted), JSON.stringify(aside));
-      assert.equal(inner.failedRequests.length, 2, 'nothing more counts as failed');
+      assert.equal(counted().length, 2, 'nothing more counts as failed');
       reportAsFailed(page, proved, 'net::ERR_FAILED');
-      assert.deepEqual(short(inner.failedRequests), [aborted, failed, failed]);
+      assert.deepEqual(short(counted()), [aborted, failed, failed]);
     });
 
     await t.step('A download stopped after the proof, in the same page or in another, still counts as failed; and no proof for a page that does not show the example', async () => {
       assert.equal(await stoppedDownload(page, url), 'AbortError');
-      await until(() => inner.failedRequests.length === 4, 'the report of the download stopped after the proof', 5_000);
+      await until(() => counted().length === 4, 'the report of the download stopped after the proof', 5_000);
       const { page: other } = await inner.newPage();
       await inner.openWorkspace(other);
       assert.equal(await stoppedDownload(other, url), 'AbortError');
-      await until(() => inner.failedRequests.length === 5, 'the report of the download stopped in another page', 5_000);
+      await until(() => counted().length === 5, 'the report of the download stopped in another page', 5_000);
       // The other page asks once more and is answered, but it does not show the example.
-      assert.equal(await asked(other, url), 200);
+      await readWhole(inner, other, url);
       await assert.rejects(inner.exampleDelivered(other, { timeout: 1_500 }), /the page shows the example open/);
       await sleep(300);
-      assert.deepEqual(short(inner.failedRequests), [aborted, failed, failed, aborted, aborted]);
+      assert.deepEqual(short(counted()), [aborted, failed, failed, aborted, aborted]);
       assert.deepEqual(inner.pageErrors, []);
       assert.deepEqual(inner.externalRequests, []);
     });
